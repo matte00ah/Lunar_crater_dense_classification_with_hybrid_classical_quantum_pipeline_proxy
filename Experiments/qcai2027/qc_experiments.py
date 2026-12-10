@@ -684,7 +684,7 @@ def stage1_reference(cfg: dict, vid: str) -> dict:
                        "candidates": int(cand.sum()), "labelled_candidates": int(flag.sum())}}
 
 
-RANK_BY_MARGIN = ("RFF", "MLP", "GBT")   # QJ1 methods ranked by their logit (the probability saturates, MLP)
+RANK_BY_MARGIN = ("RFF", "MLP", "GBT", "VQC")   # methods ranked by their logit (the probability saturates: MLP; VQC of FW2)
 
 
 def stage2_metrics(cfg: dict, vid: str, runs, z) -> dict:

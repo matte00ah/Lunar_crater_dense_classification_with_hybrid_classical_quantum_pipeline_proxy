@@ -110,12 +110,39 @@ A single step can still be run alone, e.g. to redo it with different options. Th
 `--selftest` (unit checks on synthetic data, ~1-2 min) and many have `--smoke` (the step on a small subset, to
 test the code before a long run).
 
+### Variational quantum classifier (FW2)
+
+Added on 2026-12-07 (plan section 19, FW2): a VQC for stage 2, to test whether a model whose training cost grows
+linearly with the data can use many more training samples than the quantum kernels. It is a fourth block, run
+after `run_detection.py` (it reads the stage-1 candidates and the quantum-stage inputs), with the same options as
+the other three:
+
+```bash
+python Experiments/qcai2027/run_variational.py        # 4. VQC: CV + refit, COBYLA, shot-noise training, learning curve, barren plateaus, device noise
+```
+
+| Block | Plan phases | What it produces | Hardware | Indicative time |
+|---|---|---|---|---|
+| 4. `run_variational.py` | FW2 | VQC selection and test at n = 2,000 (Adam, COBYLA, shot-noise training), learning curve 2k-32k + all candidates with LIN / LIN-full / QK-P references, gradient variance vs qubits, device noise at inference | GPU (H100 in our runs) | ~50 h (CV ~12 h, shot training ~11 h, learning curve ~23 h) |
+
+The block is long, so on a cluster it is best split into jobs with `--from` / `--to` (e.g. one per step); steps
+3, 5 and 6 can also be split by seed or size by running them alone with `--seeds` / `--sizes`:
+
+```bash
+python Experiments/qcai2027/qc_variational.py cv --device cuda --seeds 2027 2028   # step 3 on two seeds only
+python Experiments/qcai2027/qc_variational.py scaling --methods VQC --device cuda --sizes 32000
+```
+
+Every command resumes, skipping the runs already saved. The script uses a PyTorch statevector simulator of the
+circuits (checked against Qiskit) and writes `results/fw2_runs.csv`, `results/fw2_cv.csv` and the report
+`results/fw_future_work.json`.
+
 ## Folders
 
 | Folder | Content |
 |---|---|
-| `Experiments/qcai2027/` | the three block runners (`run_preprocessing.py`, `run_representations.py`, `run_detection.py`; the ordered steps of each block are in `qc_pipeline.py`), the code of the steps (`qc_*.py`) and the configuration (`qc_config.yaml`) |
-| `Experiments/qcai2027/results/` | one JSON report per phase of the plan (one section per step, with the command, time and configuration MD5 that produced it), the CSV of the runs (`qi4_runs.csv`, `qi6_runs.csv`, `qj1_runs.csv`, `qj2_runs.csv`, `qi7_runs.csv` and their CV tables), `INDEX.md` (one line per result file and its producing command) |
+| `Experiments/qcai2027/` | the four block runners (`run_preprocessing.py`, `run_representations.py`, `run_detection.py`, `run_variational.py`; the ordered steps of each block are in `qc_pipeline.py`), the code of the steps (`qc_*.py`) and the configuration (`qc_config.yaml`) |
+| `Experiments/qcai2027/results/` | one JSON report per phase of the plan (one section per step, with the command, time and configuration MD5 that produced it), the CSV of the runs (`qi4_runs.csv`, `qi6_runs.csv`, `qj1_runs.csv`, `qj2_runs.csv`, `qi7_runs.csv`, `fw2_runs.csv` and their CV tables), `INDEX.md` (one line per result file and its producing command) |
 | `Experiments/qcai2027/results/figures/` | check figures (labels and split, input tiles, token alignment) |
 | `Experiments/qcai2027/results/paper/` | figures and tables of the paper (region map, size-frequency distribution, example tiles, dataset table, modality complementarity, quantum vs classical, kernel concentration), plus hand-written text drafts (`qj5_related_work.tex`, `qj5_references.bib`) and `fig_d3_dense_tile` (single-column variant of Fig. D3 for the paper, made outside the pipeline; the reference figure is `fig_d3_example_tiles.png`) |
 | `Dataset/Moon/LROC/`, `Dataset/Moon/LOLA/`, `Dataset/Moon/catalogs/robbins2019/` | raw data (not versioned): only their `downloads.txt` (and the catalogue's `SOURCE.md`) are in the repository, see Data |

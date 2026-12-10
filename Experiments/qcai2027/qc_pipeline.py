@@ -12,11 +12,15 @@ it happens).  The three blocks, each reading the outputs of the previous one:
   detection        QH-QK   stage 1 (candidates), quantum-kernel stage 2 with its diagnostics, classical baselines
                            and statistics, costs, hardware-noise study, crater-parameter regression and the
                            quantum-vs-classical and concentration figures; GPU recommended, plus long CPU steps
+  variational      FW2     variational quantum classifier for stage 2 (plan section 19): CV and refit at n = 2,000,
+                           COBYLA and shot-noise training, learning curve to 32k and all candidates with its
+                           classical / quantum-kernel references, barren-plateau signals, device noise at inference;
+                           GPU required (~50 h in all, best split into several jobs with --from / --to)
 
 The steps are idempotent or resumable: the heavy ones keep their progress and the rasters are not rewritten
 (see each script), so a block stopped by a failure is restarted with ``--from <step>``.
 
-Entry points: ``run_preprocessing.py``, ``run_representations.py``, ``run_detection.py`` (or
+Entry points: ``run_preprocessing.py``, ``run_representations.py``, ``run_detection.py``, ``run_variational.py`` (or
 ``python qc_pipeline.py <block>``).  Options: ``--device cuda|cpu`` (default: cuda if available) for the steps
 that use torch, ``--list`` (print the steps and exit), ``--from N`` / ``--to N`` (run a range of steps, 1-based),
 ``--dry-run`` (print the commands only).
@@ -128,6 +132,19 @@ BLOCKS: dict[str, list[Step]] = {
         S("QK1-QK2", "qc_noise.py", ("run",), note="kernels under IBM device noise, M3 mitigation"),
         S("QK3", "qc_noise.py", ("resources",), note="hardware resource table"),
         S("QI7.1", "qc_regression.py", ("run",), True, "regression of the crater parameters"),
+    ],
+    "variational": [
+        S("FW2.1", "qc_variational.py", ("--selftest",), note="simulator vs Qiskit, gradients, optimisers, sampler"),
+        S("FW2.2", "qc_variational.py", ("data",), note="vectors of all QK-pool candidates, samples 4k-32k"),
+        S("FW2.3", "qc_variational.py", ("cv",), True, "CV and refit at n = 2,000, d = 16 (~2.5 h per seed)"),
+        S("FW2.3", "qc_variational.py", ("cobyla",), True, "COBYLA refit at n = 2,000"),
+        S("FW2.5", "qc_variational.py", ("shot-training",), True, "Adam with shot-noise gradients (~2.2 h per seed)"),
+        S("FW2.4", "qc_variational.py", ("scaling", "--methods", "VQC"), True, "VQC learning curve 4k-32k + all (~25 h)"),
+        S("FW2.4", "qc_variational.py", ("scaling", "--methods", "LIN", "LIN-full", "QK-P", "--device", "cpu"),
+          note="references of the learning curve 4k-32k (~1 h)"),
+        S("FW2.5", "qc_variational.py", ("barren",), True, "gradient variance vs qubits and layers"),
+        S("FW2.6", "qc_variational.py", ("noise",), True, "IBM device noise at inference, d = 4, 8, 12"),
+        S("FW2.3-FW2.5", "qc_variational.py", ("summary",), note="report sections FW2.3, FW2.4, FW2.5-training"),
     ],
 }
 

@@ -101,7 +101,8 @@ def load_config(path: Path = CONFIG_PATH) -> dict:
 REPORTS = {"QA": "qa_checks.json", "QB": "qb_region_labels.json", "QC": "qc_preprocessing.json",
            "QD": "qd_data_analysis.json", "QE": "qe_features.json", "QF": "qf_fusion.json",
            "QG": "qg_probes.json", "QH": "qh_stage1.json", "QI": "qi_kernels.json",
-           "QJ": "qj_classical.json", "QK": "qk_noise.json"}
+           "QJ": "qj_classical.json", "QK": "qk_noise.json",
+           "FW": "fw_future_work.json"}
 
 
 _WRITTEN: list[str] = []

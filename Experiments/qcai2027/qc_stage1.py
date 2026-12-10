@@ -485,11 +485,20 @@ def qk_strata(cls: np.ndarray, band: np.ndarray, terc: np.ndarray, sel: np.ndarr
     return st
 
 
-def stratum_sizes(n: int, strata: dict, pos_frac: float, floor: float) -> dict:
+def stratum_sizes(n: int, strata: dict, pos_frac: float, floor: float, cap: bool = False) -> dict:
     """QH4 allocation: n * pos_frac positives split over the bands (``band_shares``) and, inside a band,
-    over the terciles in proportion to the candidates; the negatives over the terciles in proportion."""
+    over the terciles in proportion to the candidates; the negatives over the terciles in proportion.  With
+    ``cap`` (FW2.4, large samples) a band that would need more positives than it has takes all of them and the
+    excess is spread over the other bands in proportion to their shares (no effect when every band suffices)."""
     n_pos = int(round(n * pos_frac))
-    per_band = allocate(n_pos, band_shares([sum(len(strata["pos", b, t]) for t in range(3)) for b in range(3)], floor))
+    avail = np.array([sum(len(strata["pos", b, t]) for t in range(3)) for b in range(3)])
+    shares = band_shares(avail, floor)
+    per_band = allocate(n_pos, shares)
+    capped = np.zeros(3, bool)
+    while cap and (per_band > avail).any():
+        capped |= per_band > avail
+        per_band[capped] = avail[capped]
+        per_band[~capped] = allocate(n_pos - int(avail[capped].sum()), shares[~capped])
     out = {}
     for b in range(3):
         for t, k in enumerate(allocate(per_band[b], [len(strata["pos", b, t]) for t in range(3)])):

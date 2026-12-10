@@ -238,4 +238,26 @@ noise:                 # QK1-QK2 device noise model and readout mitigation (qc_n
     dims: [4, 8, 12, 16, 20]
     extrapolation: {d: 16, n: 500}   # the Table I configuration, extrapolated to R and the Moon
 
+variational:           # FW2 variational quantum classifier (qc_variational.py), decided with the user 2026-12-07
+  variant: F-X
+  d: 16                       # qubits of the main runs (best d of the kernels, QI4.3)
+  n_cv: 2000                  # regime (a): the QH4 samples of this size, CV as QI4.2 (stage2.cv_folds, spatial folds)
+  encodings: [QK-A, QK-Z]     # angles c x of the QI2 map; c and r = those of the QSVC chosen by QI4.3 for the same map, d, n, seed
+  layers: [1, 2, 4]           # L of the real_amplitudes ansatz (R_Y layers + linear CX chain), d (L + 1) parameters
+  learning_rates: [0.01, 0.1] # Adam
+  iterations: 300             # optimiser iterations (parameter updates) on the whole training set (Qiskit maxiter)
+  curve_every: 10             # validation AP recorded every k iterations in the CV folds (training curves)
+  scaling_sizes: [4000, 8000, 16000, 32000]   # regime (b), class-balanced as QH4 (cap of the 4-8 km band at 32k); n = 2,000 = regime (a)
+  scaling_all: true           # + all the labelled QK-pool candidates (natural ratio, class-weighted loss)
+  scaling_all_methods: [VQC]  # the references cannot run it: the exact SVM of QI4 (libsvm, precomputed kernel) stops at n ~ 46k (32-bit index of the n x n matrix; job 52654)
+  scaling_methods: [VQC, QK-P, LIN, LIN-full]   # configuration of each method = its CV choice at n_cv for the same seed
+  memory_gb: 20               # GPU memory budget of the autograd graph (rows per chunk of the full-batch gradient)
+  barren:                     # FW2.5 gradient variance at random initialisation
+    dims: [4, 8, 12, 16, 20]
+    c: 0.2                    # bandwidth of the encoding (middle of the range chosen by the kernel CV)
+    samples: 32               # training samples (first seed, n_cv) averaged in the cost
+    draws: 200                # random parameter vectors, uniform in [-pi, pi]
+  noise:                      # FW2.6 device noise at inference (noise.backends, noise.shots, noise.method, 100 candidates of QK1)
+    dims: [4, 8, 12]          # VQC trained exactly at these d on the n_cv sample of the first seed, configuration chosen at d
+
 seed: 2027
