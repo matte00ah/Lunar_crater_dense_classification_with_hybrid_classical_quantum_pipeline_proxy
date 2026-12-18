@@ -130,6 +130,7 @@ BLOCKS: dict[str, list[Step]] = {
         S("QJ3", "qc_experiments.py", ("statistics",), note="statistics of the comparison"),
         S("QJ4", "qc_experiments.py", ("costs",), True, "costs"),
         S("QK1-QK2", "qc_noise.py", ("run",), note="kernels under IBM device noise, M3 mitigation"),
+        S("QK4", "qc_noise.py", ("run-qkp",), note="projected kernel QK-P under IBM device noise, M3 mitigation"),
         S("QK3", "qc_noise.py", ("resources",), note="hardware resource table"),
         S("QI7.1", "qc_regression.py", ("run",), True, "regression of the crater parameters"),
     ],

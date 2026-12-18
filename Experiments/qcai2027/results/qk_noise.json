@@ -1424,5 +1424,392 @@
   },
   "pipeline_reference": "~2e9 kernel evaluations for the whole Moon (~118,000 tiles x ~38 candidates x ~500 support vectors; pipeline section 'Quantum kernel development and validation')",
   "note": "one kernel evaluation = one compute-uncompute circuit (QK-A, QK-Z) or, for QK-P, one of the 3 measurement circuits of a sample (largest reported); transpiled once with the angles as parameters (the counts do not depend on the angles: R_Z is virtual); duration = longest path with the gate and readout durations of the calibration; physical_s = shots x (duration + rep_delay), execution only at the default rep_delay; clops_s = circuits x shots x max(1, two-qubit layers) / CLOPS_h, an approximation (CLOPS_h is measured on full-width layers); times scale linearly with the shots per circuit; extrapolation: candidates = owned sub-tiles of R x stage-1 candidate share (QH3), whole Moon by the ratio of the areas (latitude-dependent crater density and polar coverage ignored)"
+ },
+ "QK4": {
+  "_meta": {
+   "step": "QK4",
+   "script": "qc_noise.py",
+   "command": "run-qkp",
+   "time": "2026-12-18T13:05:56",
+   "config_md5": "f63c1ba0b72d5ae8d422455b6260f5d6"
+  },
+  "variant": "F-X",
+  "map": "QK-P",
+  "reps": 1,
+  "n_train": 100,
+  "n_test": 100,
+  "shots": 4096,
+  "method": "density_matrix",
+  "optimization_level": 3,
+  "threshold": 0.5,
+  "results": {
+   "d4": {
+    "c": 0.05,
+    "s": 0.125,
+    "C": 1.0,
+    "cv_ap": 0.7594,
+    "exact": {
+     "rel_frobenius_error_train_psd": 0.0,
+     "rel_frobenius_error_test": 0.0,
+     "offdiag_mean_train": 0.8679,
+     "mean_test": 0.8852,
+     "fit_slope_a": 1.0,
+     "fit_intercept_b": -0.0,
+     "min_eigenvalue_before_psd": 2.73e-10,
+     "eigenvalues_clipped": 0,
+     "f1": 0.6667,
+     "precision": 0.75,
+     "recall": 0.6,
+     "ap": 0.7916,
+     "expectation_mean_abs_error": 0.0,
+     "expectation_damping_slope": 1.0
+    },
+    "shots_N4096": {
+     "rel_frobenius_error_train_psd": 0.02,
+     "rel_frobenius_error_test": 0.0191,
+     "offdiag_mean_train": 0.868,
+     "mean_test": 0.8852,
+     "fit_slope_a": 0.9449,
+     "fit_intercept_b": 0.0483,
+     "min_eigenvalue_before_psd": 8.59e-07,
+     "eigenvalues_clipped": 0,
+     "f1": 0.7174,
+     "precision": 0.7857,
+     "recall": 0.66,
+     "ap": 0.7923,
+     "prediction_agreement_with_exact": 0.94,
+     "expectation_mean_abs_error": 0.0085,
+     "expectation_damping_slope": 0.9999
+    },
+    "FakeSherbrooke": {
+     "circuit": {
+      "depth": 40,
+      "two_qubit_gates": 6
+     },
+     "device_noise": {
+      "rel_frobenius_error_train_psd": 0.0207,
+      "rel_frobenius_error_test": 0.0204,
+      "offdiag_mean_train": 0.8675,
+      "mean_test": 0.883,
+      "fit_slope_a": 0.9661,
+      "fit_intercept_b": 0.02833,
+      "min_eigenvalue_before_psd": 2.7e-06,
+      "eigenvalues_clipped": 0,
+      "f1": 0.7021,
+      "precision": 0.75,
+      "recall": 0.66,
+      "ap": 0.7892,
+      "prediction_agreement_with_exact": 0.96,
+      "expectation_mean_abs_error": 0.0183,
+      "expectation_damping_slope": 0.97
+     },
+     "mitigated": {
+      "rel_frobenius_error_train_psd": 0.0207,
+      "rel_frobenius_error_test": 0.0205,
+      "offdiag_mean_train": 0.8677,
+      "mean_test": 0.8832,
+      "fit_slope_a": 0.9644,
+      "fit_intercept_b": 0.03007,
+      "min_eigenvalue_before_psd": 2.7e-06,
+      "eigenvalues_clipped": 0,
+      "f1": 0.7021,
+      "precision": 0.75,
+      "recall": 0.66,
+      "ap": 0.7893,
+      "prediction_agreement_with_exact": 0.96,
+      "expectation_mean_abs_error": 0.0139,
+      "expectation_damping_slope": 0.9835
+     }
+    },
+    "FakeFez": {
+     "circuit": {
+      "depth": 34,
+      "two_qubit_gates": 6
+     },
+     "device_noise": {
+      "rel_frobenius_error_train_psd": 0.0216,
+      "rel_frobenius_error_test": 0.0207,
+      "offdiag_mean_train": 0.8669,
+      "mean_test": 0.8819,
+      "fit_slope_a": 0.9721,
+      "fit_intercept_b": 0.02224,
+      "min_eigenvalue_before_psd": 1.81e-06,
+      "eigenvalues_clipped": 0,
+      "f1": 0.7097,
+      "precision": 0.7674,
+      "recall": 0.66,
+      "ap": 0.7914,
+      "prediction_agreement_with_exact": 0.93,
+      "expectation_mean_abs_error": 0.0152,
+      "expectation_damping_slope": 0.9792
+     },
+     "mitigated": {
+      "rel_frobenius_error_train_psd": 0.0216,
+      "rel_frobenius_error_test": 0.0207,
+      "offdiag_mean_train": 0.8669,
+      "mean_test": 0.8819,
+      "fit_slope_a": 0.9723,
+      "fit_intercept_b": 0.02208,
+      "min_eigenvalue_before_psd": 1.83e-06,
+      "eigenvalues_clipped": 0,
+      "f1": 0.7097,
+      "precision": 0.7674,
+      "recall": 0.66,
+      "ap": 0.7915,
+      "prediction_agreement_with_exact": 0.93,
+      "expectation_mean_abs_error": 0.012,
+      "expectation_damping_slope": 0.9893
+     }
+    }
+   },
+   "d8": {
+    "c": 0.5,
+    "s": 0.25,
+    "C": 100.0,
+    "cv_ap": 0.7964,
+    "exact": {
+     "rel_frobenius_error_train_psd": 0.0,
+     "rel_frobenius_error_test": 0.0,
+     "offdiag_mean_train": 0.7794,
+     "mean_test": 0.7888,
+     "fit_slope_a": 1.0,
+     "fit_intercept_b": -0.0,
+     "min_eigenvalue_before_psd": 0.000718,
+     "eigenvalues_clipped": 0,
+     "f1": 0.5652,
+     "precision": 0.619,
+     "recall": 0.52,
+     "ap": 0.6986,
+     "expectation_mean_abs_error": 0.0,
+     "expectation_damping_slope": 1.0
+    },
+    "shots_N4096": {
+     "rel_frobenius_error_train_psd": 0.0031,
+     "rel_frobenius_error_test": 0.0032,
+     "offdiag_mean_train": 0.7794,
+     "mean_test": 0.7891,
+     "fit_slope_a": 0.9996,
+     "fit_intercept_b": 0.00047,
+     "min_eigenvalue_before_psd": 0.000886,
+     "eigenvalues_clipped": 0,
+     "f1": 0.5652,
+     "precision": 0.619,
+     "recall": 0.52,
+     "ap": 0.6978,
+     "prediction_agreement_with_exact": 0.96,
+     "expectation_mean_abs_error": 0.0102,
+     "expectation_damping_slope": 1.0001
+    },
+    "FakeSherbrooke": {
+     "circuit": {
+      "depth": 76,
+      "two_qubit_gates": 14
+     },
+     "device_noise": {
+      "rel_frobenius_error_train_psd": 0.0064,
+      "rel_frobenius_error_test": 0.0067,
+      "offdiag_mean_train": 0.7801,
+      "mean_test": 0.7897,
+      "fit_slope_a": 1.0024,
+      "fit_intercept_b": -0.00109,
+      "min_eigenvalue_before_psd": 0.000781,
+      "eigenvalues_clipped": 0,
+      "f1": 0.5652,
+      "precision": 0.619,
+      "recall": 0.52,
+      "ap": 0.6986,
+      "prediction_agreement_with_exact": 0.98,
+      "expectation_mean_abs_error": 0.0254,
+      "expectation_damping_slope": 0.9489
+     },
+     "mitigated": {
+      "rel_frobenius_error_train_psd": 0.0055,
+      "rel_frobenius_error_test": 0.0057,
+      "offdiag_mean_train": 0.7799,
+      "mean_test": 0.7894,
+      "fit_slope_a": 1.001,
+      "fit_intercept_b": -0.00016,
+      "min_eigenvalue_before_psd": 0.000789,
+      "eigenvalues_clipped": 0,
+      "f1": 0.5652,
+      "precision": 0.619,
+      "recall": 0.52,
+      "ap": 0.6991,
+      "prediction_agreement_with_exact": 0.98,
+      "expectation_mean_abs_error": 0.0188,
+      "expectation_damping_slope": 0.9684
+     }
+    },
+    "FakeFez": {
+     "circuit": {
+      "depth": 70,
+      "two_qubit_gates": 14
+     },
+     "device_noise": {
+      "rel_frobenius_error_train_psd": 0.0039,
+      "rel_frobenius_error_test": 0.0037,
+      "offdiag_mean_train": 0.7792,
+      "mean_test": 0.789,
+      "fit_slope_a": 1.0023,
+      "fit_intercept_b": -0.0018,
+      "min_eigenvalue_before_psd": 0.000898,
+      "eigenvalues_clipped": 0,
+      "f1": 0.5652,
+      "precision": 0.619,
+      "recall": 0.52,
+      "ap": 0.7107,
+      "prediction_agreement_with_exact": 0.98,
+      "expectation_mean_abs_error": 0.0159,
+      "expectation_damping_slope": 0.9747
+     },
+     "mitigated": {
+      "rel_frobenius_error_train_psd": 0.0037,
+      "rel_frobenius_error_test": 0.0035,
+      "offdiag_mean_train": 0.7792,
+      "mean_test": 0.789,
+      "fit_slope_a": 1.0009,
+      "fit_intercept_b": -0.00071,
+      "min_eigenvalue_before_psd": 0.000899,
+      "eigenvalues_clipped": 0,
+      "f1": 0.5652,
+      "precision": 0.619,
+      "recall": 0.52,
+      "ap": 0.711,
+      "prediction_agreement_with_exact": 0.98,
+      "expectation_mean_abs_error": 0.013,
+      "expectation_damping_slope": 0.9851
+     }
+    }
+   },
+   "d12": {
+    "c": 0.05,
+    "s": 1.0,
+    "C": 1.0,
+    "cv_ap": 0.7666,
+    "exact": {
+     "rel_frobenius_error_train_psd": 0.0,
+     "rel_frobenius_error_test": 0.0,
+     "offdiag_mean_train": 0.379,
+     "mean_test": 0.4422,
+     "fit_slope_a": 1.0,
+     "fit_intercept_b": 0.0,
+     "min_eigenvalue_before_psd": 0.0166,
+     "eigenvalues_clipped": 0,
+     "f1": 0.7423,
+     "precision": 0.766,
+     "recall": 0.72,
+     "ap": 0.7888,
+     "expectation_mean_abs_error": 0.0,
+     "expectation_damping_slope": 1.0
+    },
+    "shots_N4096": {
+     "rel_frobenius_error_train_psd": 0.0776,
+     "rel_frobenius_error_test": 0.0778,
+     "offdiag_mean_train": 0.3779,
+     "mean_test": 0.4348,
+     "fit_slope_a": 0.9442,
+     "fit_intercept_b": 0.01871,
+     "min_eigenvalue_before_psd": 0.0301,
+     "eigenvalues_clipped": 0,
+     "f1": 0.74,
+     "precision": 0.74,
+     "recall": 0.74,
+     "ap": 0.782,
+     "prediction_agreement_with_exact": 0.95,
+     "expectation_mean_abs_error": 0.0087,
+     "expectation_damping_slope": 1.0
+    },
+    "FakeSherbrooke": {
+     "circuit": {
+      "depth": 107,
+      "two_qubit_gates": 22
+     },
+     "device_noise": {
+      "rel_frobenius_error_train_psd": 0.0812,
+      "rel_frobenius_error_test": 0.0805,
+      "offdiag_mean_train": 0.3778,
+      "mean_test": 0.437,
+      "fit_slope_a": 0.9596,
+      "fit_intercept_b": 0.01342,
+      "min_eigenvalue_before_psd": 0.0264,
+      "eigenvalues_clipped": 0,
+      "f1": 0.7071,
+      "precision": 0.7143,
+      "recall": 0.7,
+      "ap": 0.7976,
+      "prediction_agreement_with_exact": 0.92,
+      "expectation_mean_abs_error": 0.0246,
+      "expectation_damping_slope": 0.9521
+     },
+     "mitigated": {
+      "rel_frobenius_error_train_psd": 0.0807,
+      "rel_frobenius_error_test": 0.08,
+      "offdiag_mean_train": 0.378,
+      "mean_test": 0.4372,
+      "fit_slope_a": 0.9603,
+      "fit_intercept_b": 0.01334,
+      "min_eigenvalue_before_psd": 0.0263,
+      "eigenvalues_clipped": 0,
+      "f1": 0.7,
+      "precision": 0.7,
+      "recall": 0.7,
+      "ap": 0.797,
+      "prediction_agreement_with_exact": 0.91,
+      "expectation_mean_abs_error": 0.0179,
+      "expectation_damping_slope": 0.9721
+     }
+    },
+    "FakeFez": {
+     "circuit": {
+      "depth": 106,
+      "two_qubit_gates": 22
+     },
+     "device_noise": {
+      "rel_frobenius_error_train_psd": 0.0806,
+      "rel_frobenius_error_test": 0.0774,
+      "offdiag_mean_train": 0.3778,
+      "mean_test": 0.4342,
+      "fit_slope_a": 0.9326,
+      "fit_intercept_b": 0.0231,
+      "min_eigenvalue_before_psd": 0.0297,
+      "eigenvalues_clipped": 0,
+      "f1": 0.7216,
+      "precision": 0.7447,
+      "recall": 0.7,
+      "ap": 0.7901,
+      "prediction_agreement_with_exact": 0.94,
+      "expectation_mean_abs_error": 0.0175,
+      "expectation_damping_slope": 0.9724
+     },
+     "mitigated": {
+      "rel_frobenius_error_train_psd": 0.0805,
+      "rel_frobenius_error_test": 0.0775,
+      "offdiag_mean_train": 0.3775,
+      "mean_test": 0.4339,
+      "fit_slope_a": 0.9332,
+      "fit_intercept_b": 0.02256,
+      "min_eigenvalue_before_psd": 0.0297,
+      "eigenvalues_clipped": 0,
+      "f1": 0.7216,
+      "precision": 0.7447,
+      "recall": 0.7,
+      "ap": 0.7889,
+      "prediction_agreement_with_exact": 0.94,
+      "expectation_mean_abs_error": 0.0135,
+      "expectation_damping_slope": 0.9844
+     }
+    }
+   }
+  },
+  "checks": {
+   "qkp_FakeSherbrooke_d4_transpiled_vs_exact_max_abs_diff": 2.6e-15,
+   "qkp_FakeFez_d4_transpiled_vs_exact_max_abs_diff": 7.8e-16,
+   "qkp_FakeSherbrooke_d8_transpiled_vs_exact_max_abs_diff": 4.3e-15,
+   "qkp_FakeFez_d8_transpiled_vs_exact_max_abs_diff": 1.8e-15,
+   "qkp_FakeSherbrooke_d12_transpiled_vs_exact_max_abs_diff": 1e-14,
+   "qkp_FakeFez_d12_transpiled_vs_exact_max_abs_diff": 5.8e-15,
+   "transpiled_below_1e-8": true
+  },
+  "note": "QK-P: <X>, <Y>, <Z> per qubit from 3 circuits per sample on AerSimulator.from_backend; gamma = s x median gamma of the estimated training expectations; mitigated = M3 (as QK2) on the same counts, expectations from the quasi-probabilities; c, s, C from the QI4.2 CV on the exact kernel; same data as QK1; expectation_damping_slope = least squares m_est = a m_exact; no idle-time noise"
  }
 }

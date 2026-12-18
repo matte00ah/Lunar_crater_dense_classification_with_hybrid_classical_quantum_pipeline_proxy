@@ -41,11 +41,21 @@ training / inference circuits (``qc_experiments.qpu_circuits``), shots (``diagno
 and the QPU time from the timing published with the device (``qpu_time``: shots x (duration + default rep_delay),
 and the CLOPS_h throughput, the two ends of a range); extrapolation to the whole region R and the Moon (``region_candidates``).
 
+QK4 - Device noise on the projected kernel QK-P (r = ``noise.reps``), same data, devices, d and shots as QK1.  Per
+sample 3 circuits (U(theta) measured in the X, Y, Z bases, ``projected_circuits``); every <X>, <Y>, <Z> from the
+single-qubit marginal of the counts (``expectations_from_counts``); readout mitigation as QK2: M3 calibrated on the
+measured physical qubits (10,000 shots), ``apply_correction`` on the same counts, expectations from the
+quasi-probabilities; Gaussian kernel with gamma = s x median gamma of the estimated training
+expectations (as QI3.3).  c, s, C by the CV of QI4.2 on the exact kernel.  Expectations in ``qk_noise.npz`` (keys
+``qkp_*``), report section QK4.
+
 Commands
 --------
 run        QK1 + QK2 simulation -> ``Dataset/Moon/qcai2027/noise/qk_noise.npz``, then the report.  Hours (d = 12
            density matrices): CPU job (run_qcai_cpu.sh); resubmit to continue.
 summary    QK1 + QK2 report from the saved npz -> sections QK1, QK2 of ``results/qk_noise.json``.  Seconds.
+run-qkp    QK4 simulation -> ``qk_noise.npz`` (keys ``qkp_*``), then section QK4.  CPU job; resubmit to continue.
+summary-qkp  QK4 report from the saved npz.  Seconds.
 resources  QK3 resource table -> section QK3 of ``results/qk_noise.json``.  ~1 min (transpilation only).
 
 Usage
@@ -53,6 +63,8 @@ Usage
     python Experiments/qcai2027/qc_noise.py run        (CPU job: run_qcai_cpu.sh)
     python Experiments/qcai2027/qc_noise.py summary
     python Experiments/qcai2027/qc_noise.py resources
+    python Experiments/qcai2027/qc_noise.py run-qkp    (CPU job: run_qcai_cpu.sh)
+    python Experiments/qcai2027/qc_noise.py summary-qkp
     python Experiments/qcai2027/qc_noise.py --selftest
 """
 
@@ -69,8 +81,9 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from qc_data import CONFIG_PATH, load_config, save_npz_atomic, save_report, written  # noqa: E402
 from qc_experiments import cv_search, cv_table, f1, fit_svc, select_best, svc_scores  # noqa: E402
-from qc_kernels import (feature_angles, feature_map, fidelity_kernels, load_qk, map_reps, psd_project,  # noqa: E402
-                        reduce_features, rep_suffix, shot_kernel)
+from qc_kernels import (feature_angles, feature_map, fidelity_kernels, load_qk, local_expectations,  # noqa: E402
+                        map_reps, median_gamma, projected_features, projected_kernels, psd_project, reduce_features,
+                        rep_suffix, shot_expectations, shot_kernel, statevectors)
 from qc_probes import average_precision  # noqa: E402
 
 ESTIMATES = ("raw", "m3")                     # device noise, device noise + M3 readout mitigation
@@ -541,6 +554,175 @@ def run_resources(cfg: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
+# QK4 - Device noise on the projected kernel
+# ---------------------------------------------------------------------------
+
+
+def projected_device(d: int, reps: int, backend, opt_level: int, seed: int) -> dict:
+    """The 3 circuits of ``projected_circuits`` transpiled once on ``backend``: {circuits, theta, mappings (clbit k =
+    qubit k of the feature map -> physical qubit), summary (largest depth / two-qubit gates, physical qubits per basis)}."""
+    from mthree.utils import final_measurement_mapping
+    from qiskit import transpile
+
+    tqs = transpile(projected_circuits(d, reps), backend, optimization_level=opt_level, seed_transpiler=seed)
+    theta = sorted(tqs[0].parameters, key=lambda p: p.index)
+    mappings = [final_measurement_mapping(tq) for tq in tqs]
+    sm = [circuit_summary(tq) for tq in tqs]
+    return {"circuits": tqs, "theta": theta, "mappings": mappings,
+            "summary": {"depth": max(x["depth"] for x in sm), "two_qubit_gates": max(x["two_qubit_gates"] for x in sm),
+                        "physical_qubits": [[int(m[k]) for k in range(d)] for m in mappings]}}
+
+
+def ideal_expectations(dev: dict, th: np.ndarray) -> np.ndarray:
+    """<X>, <Y>, <Z> (n, 3d, qubit-major) of the transpiled circuits without noise (Aer statevector marginals)."""
+    from qiskit_aer import AerSimulator
+
+    sim, d = AerSimulator(method="statevector"), th.shape[1]
+    out = np.empty((len(th), d, 3))
+    for b, (tq, mp) in enumerate(zip(dev["circuits"], dev["mappings"])):
+        circs = []
+        for t in th:
+            c = tq.assign_parameters(dict(zip(dev["theta"], t.astype(float)))).remove_final_measurements(inplace=False)
+            for k in range(d):
+                c.save_probabilities(qubits=[mp[k]], label=f"q{k}")
+            circs.append(c)
+        res = sim.run(circs).result()
+        for i in range(len(th)):
+            for k in range(d):
+                pr = res.data(i)[f"q{k}"]
+                out[i, k, b] = pr[0] - pr[1]
+    return out.reshape(len(th), 3 * d)
+
+
+def expectations_from_counts(counts: list, d: int) -> np.ndarray:
+    """<Z> (in the measured basis) of every qubit (len(counts), d) from counts or M3 quasi-probabilities (bit of
+    qubit k = k-th from the right): sum_b w_b (1 - 2 b_k) / sum_b w_b, clipped to [-1, 1] (quasi-probabilities can
+    be negative)."""
+    out = np.empty((len(counts), d))
+    for i, cnt in enumerate(counts):
+        bits = np.array([[int(ch) for ch in key[::-1]] for key in cnt])
+        w = np.array(list(cnt.values()), dtype=float)
+        out[i] = np.clip((w @ (1 - 2 * bits)) / w.sum(), -1, 1)
+    return out
+
+
+def run_projected_device(cfg: dict, store: dict, bname: str, d: int, th: np.ndarray) -> None:
+    """QK4 circuits of one device and d for the angle rows ``th`` (training then test), skipped if already saved."""
+    from qiskit_aer import AerSimulator
+
+    nz = cfg["noise"]
+    key = f"qkp_{bname}_d{d}"
+    if key + "_raw" in store:
+        return
+    t0 = time.time()
+    backend = fake_backend(bname)
+    dev = projected_device(d, int(nz["reps"]), backend, int(nz["optimization_level"]), int(cfg["seed"]))
+    sim = AerSimulator.from_backend(backend, method=nz["method"], max_parallel_experiments=0)
+    qubits = sorted({int(q) for m in dev["mappings"] for q in m.values()})
+    cal_key = key + "_m3cals"
+    mit = m3_mitigator(sim, {"mapping": dict(enumerate(qubits))}, store, cal_key)
+    raw, m3 = np.empty((len(th), d, 3)), np.empty((len(th), d, 3))
+    shots = int(nz["shots"])
+    for b, (tq, mp) in enumerate(zip(dev["circuits"], dev["mappings"])):
+        circs = [tq.assign_parameters(dict(zip(dev["theta"], t.astype(float)))) for t in th]
+        res = sim.run(circs, shots=shots, seed_simulator=int(cfg["seed"]) + b).result()
+        counts = [res.get_counts(i) for i in range(len(th))]
+        raw[:, :, b] = expectations_from_counts(counts, d)
+        m3[:, :, b] = expectations_from_counts(mit.apply_correction(counts, [mp] * len(counts)), d)
+        print(f"QK4 {key} basis {'XYZ'[b]}: {len(th)} circuits, {time.time() - t0:.0f} s", flush=True)
+    store[key + "_raw"], store[key + "_m3"] = raw.reshape(len(th), -1), m3.reshape(len(th), -1)
+    save_store(cfg, store)
+
+
+def choose_hparams_projected(cfg: dict, data: dict, d: int) -> dict:
+    """QI4.2 CV on the training sample, QK-P with r = ``noise.reps``, exact kernels: the chosen {c, s, C, cv_ap}."""
+    cfg_r = {**cfg, "quantum": {**cfg["quantum"], "zz_reps": [int(cfg["noise"]["reps"])]}}
+    rows, _ = cv_search(data["x_tr"], data["y_tr"], data["blocks"], d, cfg_r, maps=("QK-P",), seed=data["seed"],
+                        device="cpu")
+    best = select_best(cv_table(rows), "QK-P")
+    return {"c": float(best["c"]), "s": float(best["s"]), "C": float(best["C"]), "cv_ap": round(float(best["cv_ap"]), 4)}
+
+
+def run_noise_projected(cfg: dict) -> None:
+    """QK4: hyper-parameters per d, then every device and d, then the report."""
+    nz = cfg["noise"]
+    data, store = qk1_data(cfg), load_store(cfg)
+    if not np.array_equal(store.setdefault("test_rows", data["te_rows"]), data["te_rows"]):
+        raise ValueError("test candidates differ from the saved run")
+    for d in [int(v) for v in nz["dims"]]:
+        if f"qkp_hp_d{d}" not in store:
+            hp = choose_hparams_projected(cfg, data, d)
+            store[f"qkp_hp_d{d}"] = np.array([hp["c"], hp["s"], hp["C"], hp["cv_ap"]])
+            save_store(cfg, store)
+        c, s, C, cv_ap = store[f"qkp_hp_d{d}"]
+        print(f"QK4 d {d}: c {c}, s {s}, C {C}, CV AP {cv_ap:.4f}", flush=True)
+        th = np.concatenate(angles(data, d, float(c)))
+        for bname in nz["backends"]:
+            run_projected_device(cfg, store, bname, d, th)
+    noise_summary_projected(cfg)
+
+
+def noise_summary_projected(cfg: dict) -> dict:
+    """QK4 report section from the saved npz: per d the exact and shots-only kernels, per device the noisy and the
+    mitigated ones, with the metrics of QK1 (``estimate_metrics``) and the error of the expectations."""
+    nz = cfg["noise"]
+    store, data = load_store(cfg), qk1_data(cfg)
+    thr, shots, n = float(cfg["stage2"]["default_threshold"]), int(nz["shots"]), len(data["y_tr"])
+    reps = int(nz["reps"])
+    out, checks = {}, {}
+
+    def kernels(e: np.ndarray, s: float) -> tuple:
+        return projected_kernels(e[:n], e[n:], s * median_gamma(e[:n]))
+
+    def metrics(e, exact_e, exact, hp, d, pred_ex):
+        k_tr, k_te = kernels(e, hp["s"])
+        m, pred = estimate_metrics(k_tr, k_te, None, exact, data, hp, thr, d, pred_ex)
+        m.pop("depolarising_b_expected")                       # fidelity kernels only
+        slope = float(np.sum(e * exact_e) / np.sum(exact_e ** 2))
+        m.update({"expectation_mean_abs_error": round(float(np.abs(e - exact_e).mean()), 4),
+                  "expectation_damping_slope": round(slope, 4)})
+        return m, pred
+
+    for d in [int(v) for v in nz["dims"]]:
+        if f"qkp_hp_d{d}" not in store:
+            continue
+        c, s, C, cv_ap = (float(v) for v in store[f"qkp_hp_d{d}"])
+        hp = {"c": c, "s": s, "C": C}
+        th = np.concatenate(angles(data, d, c))
+        exact_e = projected_features(th, reps, "cpu")
+        exact = kernels(exact_e, s)
+        ex, pred_ex = metrics(exact_e, exact_e, exact, hp, d, None)
+        rng = np.random.default_rng([int(cfg["seed"]), shots, d])
+        sh, _ = metrics(shot_expectations(exact_e, shots, rng), exact_e, exact, hp, d, pred_ex)
+        unit = {"c": c, "s": s, "C": C, "cv_ap": cv_ap, "exact": ex, f"shots_N{shots}": sh}
+        for bname in nz["backends"]:
+            key = f"qkp_{bname}_d{d}"
+            if key + "_raw" not in store:
+                continue
+            dev = projected_device(d, reps, fake_backend(bname), int(nz["optimization_level"]), int(cfg["seed"]))
+            i = np.random.default_rng([int(cfg["seed"]), d]).integers(0, len(th), 10)
+            checks[f"{key}_transpiled_vs_exact_max_abs_diff"] = float(f"{np.abs(ideal_expectations(dev, th[i]) - exact_e[i]).max():.1e}")
+            raw, _ = metrics(store[key + "_raw"], exact_e, exact, hp, d, pred_ex)
+            mit, _ = metrics(store[key + "_m3"], exact_e, exact, hp, d, pred_ex)
+            unit[bname] = {"circuit": {k: v for k, v in dev["summary"].items() if k != "physical_qubits"},
+                           "device_noise": raw, "mitigated": mit}
+            print(f"QK4 {bname} d {d}: F1 exact / shots / noise / M3 {ex['f1']:.3f} / {sh['f1']:.3f} / {raw['f1']:.3f} / "
+                  f"{mit['f1']:.3f}; rel. error test noise / M3 {raw['rel_frobenius_error_test']} / "
+                  f"{mit['rel_frobenius_error_test']}", flush=True)
+        out[f"d{d}"] = unit
+    checks["transpiled_below_1e-8"] = all(v < 1e-8 for k, v in checks.items() if k.endswith("diff"))
+    save_report(cfg, "QK4", {
+        "variant": nz["variant"], "map": "QK-P", "reps": reps, "n_train": n, "n_test": len(data["y_te"]), "shots": shots,
+        "method": nz["method"], "optimization_level": int(nz["optimization_level"]), "threshold": thr,
+        "results": out, "checks": checks,
+        "note": "QK-P: <X>, <Y>, <Z> per qubit from 3 circuits per sample on AerSimulator.from_backend; gamma = s x median "
+                "gamma of the estimated training expectations; mitigated = M3 (as QK2) on the same counts, expectations "
+                "from the quasi-probabilities; c, s, C from the QI4.2 CV on the exact kernel; same data as QK1; "
+                "expectation_damping_slope = least squares m_est = a m_exact; no idle-time noise"})
+    return out
+
+
+# ---------------------------------------------------------------------------
 # Self-test
 # ---------------------------------------------------------------------------
 # Self-test
@@ -587,6 +769,20 @@ def selftest() -> None:
             label = ["I"] * 3
             label[2 - q] = basis
             assert abs(meas - sv.expectation_value(SparsePauliOp("".join(label))).real) < 1e-10
+    ang = rng.normal(0, 0.5, (4, 3))                               # QK4: transpiled, noisy and mitigated expectations
+    pdev = projected_device(3, 1, backend, 3, 0)
+    exact_e = local_expectations(statevectors(feature_map("QK-Z", 3, 1), ang))
+    assert np.abs(ideal_expectations(pdev, ang) - exact_e).max() < 1e-8
+    cfg_t = {"seed": 0, "noise": {"backends": ["FakeFez"], "reps": 1, "optimization_level": 3, "method": "density_matrix",
+                                  "shots": 4096}}
+    st: dict = {}
+    globals()["save_store"], keep = (lambda cfg, store: None), save_store     # nothing written by the test
+    try:
+        run_projected_device(cfg_t, st, "FakeFez", 3, ang)
+    finally:
+        globals()["save_store"] = keep
+    err = {e: np.abs(st[f"qkp_FakeFez_d3_{e}"] - exact_e).mean() for e in ESTIMATES}
+    assert err["raw"] < 0.15 and err["m3"] < err["raw"] + 0.01, err
     res = map_resources("QK-P", 3, 1, backend, 3, 0)
     assert res["qubits"] == 3 and res["two_qubit_layers"] >= 2 and res["duration_us"] > 0
     print(f"qc_noise selftest: OK (3 qubits FakeFez: mean |K_est - K| raw {np.mean(np.abs(raw - exact_pairs)):.3f}, "
@@ -595,7 +791,7 @@ def selftest() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", nargs="?", choices=["run", "summary", "resources"])
+    ap.add_argument("command", nargs="?", choices=["run", "summary", "resources", "run-qkp", "summary-qkp"])
     ap.add_argument("--config", type=Path, default=CONFIG_PATH)
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args(argv)
@@ -607,6 +803,10 @@ def main(argv: list[str] | None = None) -> int:
     cfg = load_config(args.config)
     if args.command == "run":
         run_noise(cfg)
+    elif args.command == "run-qkp":
+        run_noise_projected(cfg)
+    elif args.command == "summary-qkp":
+        noise_summary_projected(cfg)
     elif args.command == "resources":
         run_resources(cfg)
     else:
