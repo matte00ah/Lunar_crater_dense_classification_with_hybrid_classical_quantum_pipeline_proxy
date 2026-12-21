@@ -13536,6 +13536,552 @@
   },
   "note": "[mean, std] over the seeds of the chosen QI4.3 run at the best d of each map; stage-2 metrics on the 2,000 test candidates of QH5, predicted positive = Platt probability >= default_threshold; per band: positives of the band + all the negatives; e2e_* = estimate on all the labelled Test sub-tiles (stage-1 recall x stage-2 recall, stage-2 precision of the proportional subset); stage1_*_at_e2e_recall = stage 1 alone with its threshold raised to the e2e recall of the run; stage1_alone_qh2.subset_ap = AP of the stage-1 logit on the same 2,000 candidates; 4-8 km band on few positives (see subset)"
  },
+ "QI4.5": {
+  "_meta": {
+   "step": "QI4.5",
+   "script": "qc_experiments.py",
+   "command": "wide --device cuda",
+   "time": "2026-12-18T17:59:14",
+   "config_md5": "2d0a15baca6077f8039864babd70651a"
+  },
+  "variant": "F-X",
+  "d": 16,
+  "grid": {
+   "c": [
+    0.01,
+    0.02,
+    0.05,
+    0.1,
+    0.2,
+    0.5,
+    1.0
+   ],
+   "c_new": [
+    0.01,
+    0.02
+   ],
+   "s_QK-P": [
+    0.03125,
+    0.0625,
+    0.125,
+    0.25,
+    0.5,
+    1.0,
+    2.0,
+    4.0,
+    8.0
+   ],
+   "s_new": [
+    0.03125,
+    0.0625
+   ],
+   "r": [
+    1,
+    2
+   ],
+   "C": [
+    0.1,
+    1.0,
+    10.0,
+    100.0
+   ]
+  },
+  "by_map": {
+   "QK-A": {
+    "runs": 25,
+    "configuration_unchanged": 24,
+    "chosen_c": {
+     "0.01": 1,
+     "0.05": 6,
+     "0.1": 7,
+     "0.2": 10,
+     "0.5": 1
+    },
+    "chosen_c_qi43": {
+     "0.05": 6,
+     "0.1": 7,
+     "0.2": 11,
+     "0.5": 1
+    },
+    "c_new_values": 1,
+    "c_lower_edge": 1,
+    "c_lower_edge_qi43": 6,
+    "C_on_edge": 8,
+    "cv_ap_change_mean_std": [
+     0.0,
+     0.0001
+    ],
+    "test_ap_change_mean_std": [
+     0.0014,
+     0.0069
+    ],
+    "test_ap_change_min_max": [
+     0.0,
+     0.0345
+    ],
+    "per_n": {
+     "n100": {
+      "test_ap_qi43": [
+       0.3933,
+       0.0645
+      ],
+      "test_ap_qi45": [
+       0.3933,
+       0.0645
+      ],
+      "test_ap_change": [
+       0.0,
+       0.0
+      ],
+      "cv_ap_change": [
+       0.0,
+       0.0
+      ],
+      "configuration_unchanged": 5
+     },
+     "n250": {
+      "test_ap_qi43": [
+       0.4274,
+       0.0196
+      ],
+      "test_ap_qi45": [
+       0.4343,
+       0.0168
+      ],
+      "test_ap_change": [
+       0.0069,
+       0.0154
+      ],
+      "cv_ap_change": [
+       0.0001,
+       0.0002
+      ],
+      "configuration_unchanged": 4
+     },
+     "n500": {
+      "test_ap_qi43": [
+       0.4497,
+       0.0163
+      ],
+      "test_ap_qi45": [
+       0.4497,
+       0.0163
+      ],
+      "test_ap_change": [
+       0.0,
+       0.0
+      ],
+      "cv_ap_change": [
+       0.0,
+       0.0
+      ],
+      "configuration_unchanged": 5
+     },
+     "n1000": {
+      "test_ap_qi43": [
+       0.4459,
+       0.0204
+      ],
+      "test_ap_qi45": [
+       0.4459,
+       0.0204
+      ],
+      "test_ap_change": [
+       0.0,
+       0.0
+      ],
+      "cv_ap_change": [
+       0.0,
+       0.0
+      ],
+      "configuration_unchanged": 5
+     },
+     "n2000": {
+      "test_ap_qi43": [
+       0.4633,
+       0.0166
+      ],
+      "test_ap_qi45": [
+       0.4633,
+       0.0166
+      ],
+      "test_ap_change": [
+       0.0,
+       0.0
+      ],
+      "cv_ap_change": [
+       0.0,
+       0.0
+      ],
+      "configuration_unchanged": 5
+     }
+    }
+   },
+   "QK-P": {
+    "runs": 25,
+    "configuration_unchanged": 7,
+    "chosen_c": {
+     "0.01": 10,
+     "0.02": 4,
+     "0.05": 5,
+     "0.1": 3,
+     "0.2": 2,
+     "1": 1
+    },
+    "chosen_c_qi43": {
+     "0.05": 17,
+     "0.1": 4,
+     "0.2": 3,
+     "1": 1
+    },
+    "c_new_values": 14,
+    "c_lower_edge": 10,
+    "c_lower_edge_qi43": 17,
+    "C_on_edge": 8,
+    "cv_ap_change_mean_std": [
+     0.0007,
+     0.0015
+    ],
+    "test_ap_change_mean_std": [
+     0.0019,
+     0.0041
+    ],
+    "test_ap_change_min_max": [
+     -0.0018,
+     0.0172
+    ],
+    "per_n": {
+     "n100": {
+      "test_ap_qi43": [
+       0.3512,
+       0.0869
+      ],
+      "test_ap_qi45": [
+       0.3546,
+       0.0899
+      ],
+      "test_ap_change": [
+       0.0034,
+       0.0078
+      ],
+      "cv_ap_change": [
+       0.001,
+       0.0015
+      ],
+      "configuration_unchanged": 2
+     },
+     "n250": {
+      "test_ap_qi43": [
+       0.4212,
+       0.0301
+      ],
+      "test_ap_qi45": [
+       0.4213,
+       0.0301
+      ],
+      "test_ap_change": [
+       0.0001,
+       0.0002
+      ],
+      "cv_ap_change": [
+       0.0001,
+       0.0001
+      ],
+      "configuration_unchanged": 2
+     },
+     "n500": {
+      "test_ap_qi43": [
+       0.4413,
+       0.0227
+      ],
+      "test_ap_qi45": [
+       0.4441,
+       0.0238
+      ],
+      "test_ap_change": [
+       0.0028,
+       0.0035
+      ],
+      "cv_ap_change": [
+       0.0018,
+       0.0028
+      ],
+      "configuration_unchanged": 1
+     },
+     "n1000": {
+      "test_ap_qi43": [
+       0.444,
+       0.0215
+      ],
+      "test_ap_qi45": [
+       0.4451,
+       0.0194
+      ],
+      "test_ap_change": [
+       0.0011,
+       0.0033
+      ],
+      "cv_ap_change": [
+       0.0003,
+       0.0005
+      ],
+      "configuration_unchanged": 2
+     },
+     "n2000": {
+      "test_ap_qi43": [
+       0.4613,
+       0.0166
+      ],
+      "test_ap_qi45": [
+       0.4633,
+       0.0151
+      ],
+      "test_ap_change": [
+       0.002,
+       0.0031
+      ],
+      "cv_ap_change": [
+       0.0002,
+       0.0003
+      ],
+      "configuration_unchanged": 0
+     }
+    },
+    "chosen_s": {
+     "0.03125": 2,
+     "0.0625": 6,
+     "0.125": 5,
+     "0.25": 2,
+     "0.5": 6,
+     "1": 3,
+     "2": 1
+    },
+    "chosen_s_qi43": {
+     "0.125": 7,
+     "0.25": 8,
+     "0.5": 7,
+     "1": 2,
+     "2": 1
+    },
+    "s_new_values": 8,
+    "s_lower_edge": 2,
+    "s_lower_edge_qi43": 7,
+    "s_upper_edge": 0
+   },
+   "QK-Z": {
+    "runs": 25,
+    "configuration_unchanged": 20,
+    "chosen_c": {
+     "0.01": 1,
+     "0.02": 4,
+     "0.05": 6,
+     "0.1": 12,
+     "0.2": 2
+    },
+    "chosen_c_qi43": {
+     "0.05": 9,
+     "0.1": 14,
+     "0.2": 2
+    },
+    "c_new_values": 5,
+    "c_lower_edge": 1,
+    "c_lower_edge_qi43": 9,
+    "C_on_edge": 6,
+    "cv_ap_change_mean_std": [
+     0.0007,
+     0.0017
+    ],
+    "test_ap_change_mean_std": [
+     0.0001,
+     0.001
+    ],
+    "test_ap_change_min_max": [
+     -0.0029,
+     0.0032
+    ],
+    "per_n": {
+     "n100": {
+      "test_ap_qi43": [
+       0.3863,
+       0.0582
+      ],
+      "test_ap_qi45": [
+       0.3862,
+       0.0581
+      ],
+      "test_ap_change": [
+       -0.0001,
+       0.0003
+      ],
+      "cv_ap_change": [
+       0.0003,
+       0.0007
+      ],
+      "configuration_unchanged": 4
+     },
+     "n250": {
+      "test_ap_qi43": [
+       0.4248,
+       0.0235
+      ],
+      "test_ap_qi45": [
+       0.4255,
+       0.024
+      ],
+      "test_ap_change": [
+       0.0007,
+       0.0023
+      ],
+      "cv_ap_change": [
+       0.0031,
+       0.0027
+      ],
+      "configuration_unchanged": 1
+     },
+     "n500": {
+      "test_ap_qi43": [
+       0.4478,
+       0.0193
+      ],
+      "test_ap_qi45": [
+       0.4478,
+       0.0193
+      ],
+      "test_ap_change": [
+       0.0,
+       0.0
+      ],
+      "cv_ap_change": [
+       0.0,
+       0.0
+      ],
+      "configuration_unchanged": 5
+     },
+     "n1000": {
+      "test_ap_qi43": [
+       0.4449,
+       0.022
+      ],
+      "test_ap_qi45": [
+       0.4449,
+       0.022
+      ],
+      "test_ap_change": [
+       0.0,
+       0.0
+      ],
+      "cv_ap_change": [
+       0.0,
+       0.0
+      ],
+      "configuration_unchanged": 5
+     },
+     "n2000": {
+      "test_ap_qi43": [
+       0.4623,
+       0.0177
+      ],
+      "test_ap_qi45": [
+       0.4623,
+       0.0177
+      ],
+      "test_ap_change": [
+       0.0,
+       0.0
+      ],
+      "cv_ap_change": [
+       0.0,
+       0.0
+      ],
+      "configuration_unchanged": 5
+     }
+    }
+   }
+  },
+  "rbf_vs_rbf_wide_qj1": {
+   "runs": 25,
+   "rbf_wide_s_below_rbf_grid": 11,
+   "rbf_wide_chosen_s": {
+    "0.015625": 5,
+    "0.03125": 1,
+    "0.0625": 5,
+    "0.125": 2,
+    "0.25": 3,
+    "0.5": 5,
+    "1": 3,
+    "2": 1
+   },
+   "test_ap_change_mean_std": [
+    0.0009,
+    0.0059
+   ],
+   "test_ap_change_min_max": [
+    -0.0148,
+    0.0222
+   ],
+   "per_n": {
+    "n100": {
+     "rbf": [
+      0.3929,
+      0.0604
+     ],
+     "rbf_wide": [
+      0.39,
+      0.0574
+     ]
+    },
+    "n250": {
+     "rbf": [
+      0.4224,
+      0.0296
+     ],
+     "rbf_wide": [
+      0.4229,
+      0.0293
+     ]
+    },
+    "n500": {
+     "rbf": [
+      0.4386,
+      0.0243
+     ],
+     "rbf_wide": [
+      0.4446,
+      0.0242
+     ]
+    },
+    "n1000": {
+     "rbf": [
+      0.4448,
+      0.02
+     ],
+     "rbf_wide": [
+      0.4445,
+      0.0196
+     ]
+    },
+    "n2000": {
+     "rbf": [
+      0.4632,
+      0.0152
+     ],
+     "rbf_wide": [
+      0.4643,
+      0.0147
+     ]
+    }
+   }
+  },
+  "checks": {
+   "old_grid_configurations_matched": 8500,
+   "old_grid_configurations_expected": 8500,
+   "old_grid_cv_ap_max_abs_diff": 0.0045,
+   "unchanged_runs_test_ap_max_abs_diff": 3e-05,
+   "runs": 75,
+   "unique_run_ids": 75
+  },
+  "note": "same samples, folds, per-fold PCA, criterion, tie rule and refit as QI4.3, only the c and s grids widened; change = QI4.5 - QI4.3 on the same run (paired); [mean, std]; RBF: QJ1 RBF (s >= 1/8) against QJ1 RBF-wide (s >= 1/64) on the same units, no new run; every run in results/qi45_runs.csv, CV tables in results/qi45_cv.csv, test scores in <output>/stage2/qi45_test_scores.npz"
+ },
  "QI5.1": {
   "_meta": {
    "step": "QI5.1",

@@ -110,6 +110,13 @@ curve        QI4.3 learning curve at the best d of every map (needs the complete
 
 summary      rewrites the report section QI4.3 from ``qi4_runs.csv``.  Seconds.
 
+wide         QI4.5: the CV and refit of QI4.3 at ``stage2.wide.d`` (every n and seed, all maps) with the c and s
+             grids of ``stage2.wide`` -> ``results/qi45_runs.csv``, ``qi45_cv.csv``,
+             ``<output>/stage2/qi45_test_scores.npz`` (same run ids as QI4.3), report section QI4.5.  GPU job,
+             ~1.5-2 h; resumes after an interruption.
+
+wide-summary rewrites the report section QI4.5 from the saved runs (with the QI4.3 and QJ1 runs).  Seconds.
+
 representations   QI6.1 runs + report section QI6.1.  GPU job, ~45 min; resumes after an interruption.
 
 representations-summary   rewrites the report section QI6.1 from the saved runs.  Seconds.
@@ -638,6 +645,124 @@ def run_curve(cfg: dict, device: str = "cuda") -> None:
                 run_unit(cfg, x_tr, i_tr, x_te, i_te, d, n, seed, [m for m in todo if bd[m] == d], False, device,
                          z[f"{vid}_test_index"])
     print(json.dumps(qi4_summary(cfg)["learning_curve"], indent=1))
+
+
+# ---------------------------------------------------------------------------
+# QI4.5 - Wider c and s grids at d = 16
+# ---------------------------------------------------------------------------
+
+
+def qi45_paths(cfg: dict) -> dict:
+    """Files of QI4.5: ``qi45_runs.csv``, ``qi45_cv.csv``, ``stage2/qi45_test_scores.npz``."""
+    return stage2_paths(cfg, "qi45")
+
+
+def wide_cfg(cfg: dict) -> dict:
+    """``cfg`` with the c grid (``quantum.bandwidths``) and the s grid of QK-P (``quantum.projected_gamma_scales``)
+    replaced by those of ``stage2.wide``; r and C unchanged."""
+    w = cfg["stage2"]["wide"]
+    return {**cfg, "quantum": {**cfg["quantum"], "bandwidths": list(w["bandwidths"]),
+                               "projected_gamma_scales": list(w["projected_gamma_scales"])}}
+
+
+def run_wide(cfg: dict, device: str = "cuda") -> None:
+    """QI4.5: every size of ``qk_samples.sizes`` and seed at d = ``stage2.wide.d``, all maps of ``stage2.main``, the
+    unit of QI4.3 (``run_unit``: CV, choice, refit, test scores) with the wide grids; runs already in ``qi45_runs.csv``
+    are skipped (resume)."""
+    main, seeds = cfg["stage2"]["main"], [int(s) for s in cfg["qk_samples"]["seeds"]]
+    vid, d, maps = main["variant"], int(cfg["stage2"]["wide"]["d"]), list(main["maps"])
+    cw, paths = wide_cfg(cfg), qi45_paths(cfg)
+    print(f"QI4.5 d {d}: c {cw['quantum']['bandwidths']}, s {cw['quantum']['projected_gamma_scales']}", flush=True)
+    z = np.load(features_path(cfg))
+    done = done_runs(cfg, paths)
+    for n in [int(v) for v in cfg["qk_samples"]["sizes"]]:
+        for seed in seeds:
+            todo = [m for m in maps if run_id(m, d, n, seed) not in done]
+            if not todo:
+                continue
+            x_tr, i_tr, x_te, i_te = load_qk(cfg, vid, n, seed, z)
+            run_unit(cw, x_tr, i_tr, x_te, i_te, d, n, seed, todo, False, device, z[f"{vid}_test_index"],
+                     step="QI4.5", paths=paths)
+    print(json.dumps(qi45_summary(cfg)["by_map"], indent=1))
+
+
+def qi45_summary(cfg: dict) -> dict:
+    """QI4.5 report from ``qi45_runs.csv`` against the same runs of QI4.3 (``qi4_runs.csv``, chosen, same run id):
+    per map the chosen values (and how many lie on an edge of the wide grids or on the new values), the paired change
+    of CV and test AP, overall and per n; the RBF against the RBF-wide of QJ1 (s down to 1/64) on the same units.
+    Checks: the CV AP of the configurations of the old grid equal to ``qi4_cv.csv``; the runs whose choice did not
+    change give the same test AP."""
+    import pandas as pd
+
+    w, main = cfg["stage2"]["wide"], cfg["stage2"]["main"]
+    d, vid = int(w["d"]), main["variant"]
+    cs, ss = [float(v) for v in w["bandwidths"]], [float(v) for v in w["projected_gamma_scales"]]
+    new_c = sorted(set(cs) - {float(v) for v in cfg["quantum"]["bandwidths"]})
+    new_s = sorted(set(ss) - {float(v) for v in cfg["quantum"]["projected_gamma_scales"]})
+    Cs = [float(v) for v in cfg["stage2"]["svm_C"]]
+    new = pd.read_csv(qi45_paths(cfg)["runs"])
+    old = pd.read_csv(qi4_paths(cfg)["runs"])
+    old = old[(old["role"] == "chosen") & (old["d"] == d)]
+    keys = ["c", "r", "s", "C", "cv_ap", "test_ap"]
+    m = new.merge(old[["run_id"] + keys], on="run_id", suffixes=("", "_qi43"), how="left")
+    if m["test_ap_qi43"].isna().any():
+        raise ValueError(f"QI4.5 runs without a QI4.3 run: {m.loc[m['test_ap_qi43'].isna(), 'run_id'].tolist()}")
+    same = lambda a, b: (a.fillna(-1) == b.fillna(-1))
+    m["unchanged"] = same(m["c"], m["c_qi43"]) & same(m["r"], m["r_qi43"]) & same(m["s"], m["s_qi43"]) & (m["C"] == m["C_qi43"])
+    m["d_test"], m["d_cv"] = m["test_ap"] - m["test_ap_qi43"], m["cv_ap"] - m["cv_ap_qi43"]
+    r4 = lambda v: round(float(v), 4)
+    by_map = {}
+    for name, g in m.groupby("map"):
+        u = {"runs": int(len(g)), "configuration_unchanged": int(g["unchanged"].sum()),
+             "chosen_c": {f"{k:g}": int(v) for k, v in g["c"].value_counts().sort_index().items()},
+             "chosen_c_qi43": {f"{k:g}": int(v) for k, v in g["c_qi43"].value_counts().sort_index().items()},
+             "c_new_values": int(g["c"].isin(new_c).sum()), "c_lower_edge": int((g["c"] == min(cs)).sum()),
+             "c_lower_edge_qi43": int((g["c_qi43"] == min(cfg["quantum"]["bandwidths"])).sum()),
+             "C_on_edge": int(g["C"].isin([min(Cs), max(Cs)]).sum()),
+             "cv_ap_change_mean_std": mean_std(g["d_cv"]), "test_ap_change_mean_std": mean_std(g["d_test"]),
+             "test_ap_change_min_max": [r4(g["d_test"].min()), r4(g["d_test"].max())],
+             "per_n": {f"n{n}": {"test_ap_qi43": mean_std(h["test_ap_qi43"]), "test_ap_qi45": mean_std(h["test_ap"]),
+                                 "test_ap_change": mean_std(h["d_test"]), "cv_ap_change": mean_std(h["d_cv"]),
+                                 "configuration_unchanged": int(h["unchanged"].sum())}
+                       for n, h in g.groupby("n")}}
+        if name == "QK-P":
+            u.update({"chosen_s": {f"{k:g}": int(v) for k, v in g["s"].value_counts().sort_index().items()},
+                      "chosen_s_qi43": {f"{k:g}": int(v) for k, v in g["s_qi43"].value_counts().sort_index().items()},
+                      "s_new_values": int(g["s"].isin(new_s).sum()), "s_lower_edge": int((g["s"] == min(ss)).sum()),
+                      "s_lower_edge_qi43": int((g["s_qi43"] == min(cfg["quantum"]["projected_gamma_scales"])).sum()),
+                      "s_upper_edge": int((g["s"] == max(ss)).sum())})
+        by_map[name] = u
+    # RBF of QJ1 (the 7 values of s) against RBF-wide (s down to 1/64) on the same units: the lower s values for the RBF
+    q = pd.read_csv(stage2_paths(cfg, "qj1")["runs"])
+    q = q[(q["variant"] == vid) & (q["d"] == d) & (q["role"] == "chosen")]
+    rb = q[q["map"] == "RBF"].merge(q[q["map"] == "RBF-wide"][["n", "seed", "s", "cv_ap", "test_ap"]], on=["n", "seed"],
+                                    suffixes=("", "_wide"))
+    rb["d_test"] = rb["test_ap_wide"] - rb["test_ap"]
+    lo = min(float(v) for v in cfg["classical"]["rbf_gamma_scales"])
+    rbf = {"runs": int(len(rb)), "rbf_wide_s_below_rbf_grid": int((rb["s_wide"] < lo).sum()),
+           "rbf_wide_chosen_s": {f"{k:g}": int(v) for k, v in rb["s_wide"].value_counts().sort_index().items()},
+           "test_ap_change_mean_std": mean_std(rb["d_test"]),
+           "test_ap_change_min_max": [r4(rb["d_test"].min()), r4(rb["d_test"].max())],
+           "per_n": {f"n{n}": {"rbf": mean_std(h["test_ap"]), "rbf_wide": mean_std(h["test_ap_wide"])} for n, h in rb.groupby("n")}}
+    # checks
+    cv_new, cv_old = pd.read_csv(qi45_paths(cfg)["cv"]), pd.read_csv(qi4_paths(cfg)["cv"])
+    k = ["unit", "map", "r", "s", "c", "C"]
+    cv_old = cv_old[cv_old["unit"].isin(set(cv_new["unit"]))]
+    j = cv_new.fillna({"r": -1, "s": -1}).merge(cv_old.fillna({"r": -1, "s": -1})[k + ["cv_ap"]], on=k, suffixes=("", "_qi43"))
+    checks = {"old_grid_configurations_matched": int(len(j)), "old_grid_configurations_expected": int(len(cv_old)),
+              "old_grid_cv_ap_max_abs_diff": float(f"{(j['cv_ap'] - j['cv_ap_qi43']).abs().max():.1e}"),
+              "unchanged_runs_test_ap_max_abs_diff": float(f"{m.loc[m['unchanged'], 'd_test'].abs().max():.1e}")
+              if m["unchanged"].any() else None,
+              "runs": int(len(m)), "unique_run_ids": int(m["run_id"].nunique())}
+    out = {"variant": vid, "d": d, "grid": {"c": cs, "c_new": new_c, "s_QK-P": ss, "s_new": new_s, "r": cfg["quantum"]["zz_reps"],
+                                            "C": Cs},
+           "by_map": by_map, "rbf_vs_rbf_wide_qj1": rbf, "checks": checks,
+           "note": ("same samples, folds, per-fold PCA, criterion, tie rule and refit as QI4.3, only the c and s grids widened; "
+                    "change = QI4.5 - QI4.3 on the same run (paired); [mean, std]; RBF: QJ1 RBF (s >= 1/8) against QJ1 "
+                    "RBF-wide (s >= 1/64) on the same units, no new run; every run in results/qi45_runs.csv, CV tables in "
+                    "results/qi45_cv.csv, test scores in <output>/stage2/qi45_test_scores.npz")}
+    save_report(cfg, "QI4.5", out)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -1726,7 +1851,8 @@ def metrics_selftest() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", nargs="?", choices=["svm-check", "cv-check", "grid", "curve", "summary", "metrics", "representations",
+    ap.add_argument("command", nargs="?", choices=["svm-check", "cv-check", "grid", "curve", "summary", "wide", "wide-summary",
+                                                           "metrics", "representations",
                                                            "representations-summary", "baselines", "baselines-summary",
                                                            "references", "references-summary", "statistics", "costs"])
     ap.add_argument("--config", type=Path, default=CONFIG_PATH)
@@ -1752,6 +1878,11 @@ def main(argv: list[str] | None = None) -> int:
         run_curve(cfg, args.device)
     elif args.command == "summary":
         print(json.dumps(qi4_summary(cfg).get("best_d"), indent=1))
+    elif args.command == "wide":
+        run_wide(cfg, args.device)
+    elif args.command == "wide-summary":
+        r = qi45_summary(cfg)
+        print(json.dumps({"by_map": r["by_map"], "rbf": r["rbf_vs_rbf_wide_qj1"], "checks": r["checks"]}, indent=1))
     elif args.command in ("representations", "representations-summary"):
         if args.command == "representations":
             run_representations(cfg, args.device)

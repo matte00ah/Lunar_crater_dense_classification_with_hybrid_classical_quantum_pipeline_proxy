@@ -206,6 +206,10 @@ stage2:                # QI4, stage-2 classifier on the precomputed kernels (qc_
     n: 500                    # the seeds, ties -> smaller d); exact kernels
     maps: [QK-A, QK-Z, QK-P]
     per_c_dims: [8, 16]       # Fig. 3b: test AP for every c (other hyper-parameters chosen by CV at that c), grid size only
+  wide:                       # QI4.5 (2026-12-18): CV + refit of QI4.3 at d = 16, every n and seed, all maps, with the
+    d: 16                     # c and s grids widened downwards (quantum.bandwidths / projected_gamma_scales + lower values);
+    bandwidths: [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0]                               # r and C as QI4.2
+    projected_gamma_scales: [0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8]          # RBF: QJ1 RBF-wide (s down to 1/64)
   representations:            # QI6.1: the main maps at their best d of QI4.3, CV per representation (each with its
     variants: [M-W, M-D, F-E, F-C, F-CM]   # own stage 1, QK samples and test candidates); F-X = the QI4.3 runs
   default_threshold: 0.5      # QI4.4: predicted positive = Platt probability >= this (same rule for every QJ method)
