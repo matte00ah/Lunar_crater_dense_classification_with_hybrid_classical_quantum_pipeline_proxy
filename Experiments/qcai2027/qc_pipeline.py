@@ -144,9 +144,11 @@ BLOCKS: dict[str, list[Step]] = {
         S("FW2.4", "qc_variational.py", ("scaling", "--methods", "VQC"), True, "VQC learning curve 4k-32k + all (~25 h)"),
         S("FW2.4", "qc_variational.py", ("scaling", "--methods", "LIN", "LIN-full", "QK-P", "--device", "cpu"),
           note="references of the learning curve 4k-32k (~1 h)"),
+        S("FW2.7", "qc_variational.py", ("scaling", "--methods", "RBF", "--device", "cpu"),
+          note="RBF along the learning curve 4k-32k (~30 min)"),
         S("FW2.5", "qc_variational.py", ("barren",), True, "gradient variance vs qubits and layers"),
         S("FW2.6", "qc_variational.py", ("noise",), True, "IBM device noise at inference, d = 4, 8, 12"),
-        S("FW2.3-FW2.5", "qc_variational.py", ("summary",), note="report sections FW2.3, FW2.4, FW2.5-training"),
+        S("FW2.3-FW2.5", "qc_variational.py", ("summary",), note="report sections FW2.3, FW2.4, FW2.5-training, FW2.7"),
     ],
 }
 

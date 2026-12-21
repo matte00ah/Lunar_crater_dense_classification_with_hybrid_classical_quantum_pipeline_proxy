@@ -254,7 +254,7 @@ variational:           # FW2 variational quantum classifier (qc_variational.py),
   scaling_sizes: [4000, 8000, 16000, 32000]   # regime (b), class-balanced as QH4 (cap of the 4-8 km band at 32k); n = 2,000 = regime (a)
   scaling_all: true           # + all the labelled QK-pool candidates (natural ratio, class-weighted loss)
   scaling_all_methods: [VQC]  # the references cannot run it: the exact SVM of QI4 (libsvm, precomputed kernel) stops at n ~ 46k (32-bit index of the n x n matrix; job 52654)
-  scaling_methods: [VQC, QK-P, LIN, LIN-full]   # configuration of each method = its CV choice at n_cv for the same seed
+  scaling_methods: [VQC, QK-P, LIN, LIN-full, RBF]   # configuration of each method = its CV choice at n_cv for the same seed (RBF: FW2.7)
   memory_gb: 20               # GPU memory budget of the autograd graph (rows per chunk of the full-batch gradient)
   barren:                     # FW2.5 gradient variance at random initialisation
     dims: [4, 8, 12, 16, 20]

@@ -4,8 +4,8 @@
    "step": "FW2.3",
    "script": "qc_variational.py",
    "command": "summary",
-   "time": "2026-12-09T20:24:36",
-   "config_md5": "f63c1ba0b72d5ae8d422455b6260f5d6"
+   "time": "2026-12-21T15:34:58",
+   "config_md5": "6d41d029f4f5b9aae7e0d9f7f2db6d6e"
   },
   "vqc": {
    "chosen": {
@@ -358,8 +358,8 @@
    "step": "FW2.4",
    "script": "qc_variational.py",
    "command": "summary",
-   "time": "2026-12-09T20:24:37",
-   "config_md5": "f63c1ba0b72d5ae8d422455b6260f5d6"
+   "time": "2026-12-21T15:34:59",
+   "config_md5": "6d41d029f4f5b9aae7e0d9f7f2db6d6e"
   },
   "curve": {
    "VQC": {
@@ -653,6 +653,76 @@
       5
      ],
      "peak_rss_gb": 16.28,
+     "peak_gpu_gb": null
+    }
+   },
+   "RBF": {
+    "n2000": {
+     "test_ap": [
+      0.4632,
+      0.0152,
+      5
+     ],
+     "seconds": [
+      41.92,
+      10.7195,
+      5
+     ]
+    },
+    "n4000": {
+     "test_ap": [
+      0.4787,
+      0.0122,
+      5
+     ],
+     "train_seconds": [
+      3.52,
+      5.6914,
+      5
+     ],
+     "peak_rss_gb": 1.15,
+     "peak_gpu_gb": null
+    },
+    "n8000": {
+     "test_ap": [
+      0.4792,
+      0.0117,
+      5
+     ],
+     "train_seconds": [
+      3.38,
+      0.2049,
+      5
+     ],
+     "peak_rss_gb": 2.22,
+     "peak_gpu_gb": null
+    },
+    "n16000": {
+     "test_ap": [
+      0.4844,
+      0.0075,
+      5
+     ],
+     "train_seconds": [
+      12.88,
+      0.614,
+      5
+     ],
+     "peak_rss_gb": 6.06,
+     "peak_gpu_gb": null
+    },
+    "n32000": {
+     "test_ap": [
+      0.487,
+      0.004,
+      5
+     ],
+     "train_seconds": [
+      45.66,
+      2.2689,
+      5
+     ],
+     "peak_rss_gb": 21.22,
      "peak_gpu_gb": null
     }
    }
@@ -1175,8 +1245,8 @@
    "step": "FW2.5-training",
    "script": "qc_variational.py",
    "command": "summary",
-   "time": "2026-12-09T20:24:37",
-   "config_md5": "f63c1ba0b72d5ae8d422455b6260f5d6"
+   "time": "2026-12-21T15:35:23",
+   "config_md5": "6d41d029f4f5b9aae7e0d9f7f2db6d6e"
   },
   "runs": {
    "VQC_d16_n2000_s2027": {
@@ -1696,5 +1766,396 @@
   ],
   "training": "exact, F-X_n2000_s2027, configuration chosen at d = 16",
   "note": "inference only; <Z_last> from the counts of the transpiled circuit with the device noise model (Aer density matrix); contraction_slope = least-squares slope of noisy vs exact <Z> (1 = no damping); agreement = same prediction (logit >= 0) as the exact model"
+ },
+ "FW2.7": {
+  "_meta": {
+   "step": "FW2.7",
+   "script": "qc_variational.py",
+   "command": "summary",
+   "time": "2026-12-21T15:35:23",
+   "config_md5": "6d41d029f4f5b9aae7e0d9f7f2db6d6e"
+  },
+  "curve": {
+   "n2000": {
+    "test_ap": {
+     "QK-P": [
+      0.4613,
+      0.0166,
+      5
+     ],
+     "RBF": [
+      0.4632,
+      0.0152,
+      5
+     ],
+     "LIN": [
+      0.466,
+      0.0027,
+      5
+     ]
+    },
+    "QK-P - RBF": {
+     "seeds": 5,
+     "ap_diff": -0.0018,
+     "ci95": [
+      -0.0051,
+      0.0007
+     ]
+    },
+    "QK-P - LIN": {
+     "seeds": 5,
+     "ap_diff": -0.0047,
+     "ci95": [
+      -0.0218,
+      0.0132
+     ]
+    },
+    "RBF - LIN": {
+     "seeds": 5,
+     "ap_diff": -0.0029,
+     "ci95": [
+      -0.0196,
+      0.0156
+     ]
+    }
+   },
+   "n4000": {
+    "test_ap": {
+     "QK-P": [
+      0.478,
+      0.0104,
+      5
+     ],
+     "RBF": [
+      0.4787,
+      0.0122,
+      5
+     ],
+     "LIN": [
+      0.4696,
+      0.0022,
+      5
+     ]
+    },
+    "QK-P - RBF": {
+     "seeds": 5,
+     "ap_diff": -0.0008,
+     "ci95": [
+      -0.0028,
+      0.0015
+     ]
+    },
+    "QK-P - LIN": {
+     "seeds": 5,
+     "ap_diff": 0.0084,
+     "ci95": [
+      -0.0142,
+      0.0299
+     ]
+    },
+    "RBF - LIN": {
+     "seeds": 5,
+     "ap_diff": 0.0092,
+     "ci95": [
+      -0.0135,
+      0.0301
+     ]
+    }
+   },
+   "n8000": {
+    "test_ap": {
+     "QK-P": [
+      0.4794,
+      0.0099,
+      5
+     ],
+     "RBF": [
+      0.4792,
+      0.0117,
+      5
+     ],
+     "LIN": [
+      0.4688,
+      0.0018,
+      5
+     ]
+    },
+    "QK-P - RBF": {
+     "seeds": 5,
+     "ap_diff": 0.0002,
+     "ci95": [
+      -0.0018,
+      0.0029
+     ]
+    },
+    "QK-P - LIN": {
+     "seeds": 5,
+     "ap_diff": 0.0107,
+     "ci95": [
+      -0.0143,
+      0.0364
+     ]
+    },
+    "RBF - LIN": {
+     "seeds": 5,
+     "ap_diff": 0.0105,
+     "ci95": [
+      -0.0162,
+      0.0369
+     ]
+    }
+   },
+   "n16000": {
+    "test_ap": {
+     "QK-P": [
+      0.4841,
+      0.0064,
+      5
+     ],
+     "RBF": [
+      0.4844,
+      0.0075,
+      5
+     ],
+     "LIN": [
+      0.4699,
+      0.0008,
+      5
+     ]
+    },
+    "QK-P - RBF": {
+     "seeds": 5,
+     "ap_diff": -0.0002,
+     "ci95": [
+      -0.0021,
+      0.0019
+     ]
+    },
+    "QK-P - LIN": {
+     "seeds": 5,
+     "ap_diff": 0.0142,
+     "ci95": [
+      -0.0145,
+      0.0424
+     ]
+    },
+    "RBF - LIN": {
+     "seeds": 5,
+     "ap_diff": 0.0145,
+     "ci95": [
+      -0.0147,
+      0.0436
+     ]
+    }
+   },
+   "n32000": {
+    "test_ap": {
+     "QK-P": [
+      0.4878,
+      0.0036,
+      5
+     ],
+     "RBF": [
+      0.487,
+      0.004,
+      5
+     ],
+     "LIN": [
+      0.4694,
+      0.0007,
+      5
+     ]
+    },
+    "QK-P - RBF": {
+     "seeds": 5,
+     "ap_diff": 0.0007,
+     "ci95": [
+      -0.0011,
+      0.0029
+     ]
+    },
+    "QK-P - LIN": {
+     "seeds": 5,
+     "ap_diff": 0.0184,
+     "ci95": [
+      -0.0094,
+      0.0462
+     ]
+    },
+    "RBF - LIN": {
+     "seeds": 5,
+     "ap_diff": 0.0177,
+     "ci95": [
+      -0.0105,
+      0.0451
+     ]
+    }
+   }
+  },
+  "rbf_configuration": {
+   "n2000": {
+    "2027": {
+     "C": 1.0,
+     "s": 0.5
+    },
+    "2028": {
+     "C": 1.0,
+     "s": 0.5
+    },
+    "2029": {
+     "C": 1.0,
+     "s": 1.0
+    },
+    "2030": {
+     "C": 10.0,
+     "s": 0.25
+    },
+    "2031": {
+     "C": 10.0,
+     "s": 0.25
+    }
+   },
+   "n4000": {
+    "2027": {
+     "C": 1.0,
+     "s": 0.5
+    },
+    "2028": {
+     "C": 1.0,
+     "s": 0.5
+    },
+    "2029": {
+     "C": 1.0,
+     "s": 1.0
+    },
+    "2030": {
+     "C": 10.0,
+     "s": 0.25
+    },
+    "2031": {
+     "C": 10.0,
+     "s": 0.25
+    }
+   },
+   "n8000": {
+    "2027": {
+     "C": 1.0,
+     "s": 0.5
+    },
+    "2028": {
+     "C": 1.0,
+     "s": 0.5
+    },
+    "2029": {
+     "C": 1.0,
+     "s": 1.0
+    },
+    "2030": {
+     "C": 10.0,
+     "s": 0.25
+    },
+    "2031": {
+     "C": 10.0,
+     "s": 0.25
+    }
+   },
+   "n16000": {
+    "2027": {
+     "C": 1.0,
+     "s": 0.5
+    },
+    "2028": {
+     "C": 1.0,
+     "s": 0.5
+    },
+    "2029": {
+     "C": 1.0,
+     "s": 1.0
+    },
+    "2030": {
+     "C": 10.0,
+     "s": 0.25
+    },
+    "2031": {
+     "C": 10.0,
+     "s": 0.25
+    }
+   },
+   "n32000": {
+    "2027": {
+     "C": 1.0,
+     "s": 0.5
+    },
+    "2028": {
+     "C": 1.0,
+     "s": 0.5
+    },
+    "2029": {
+     "C": 1.0,
+     "s": 1.0
+    },
+    "2030": {
+     "C": 10.0,
+     "s": 0.25
+    },
+    "2031": {
+     "C": 10.0,
+     "s": 0.25
+    }
+   }
+  },
+  "check_n2000_refit_vs_qj1": {
+   "seed": 2027,
+   "test_ap_refit": 0.47338,
+   "test_ap_qj1": 0.47338,
+   "abs_diff_below_1e-4": true
+  },
+  "rbf_cost": {
+   "n4000": {
+    "train_seconds": [
+     3.52,
+     5.6914
+    ],
+    "seconds": [
+     6.06,
+     9.9188
+    ],
+    "peak_rss_gb": 1.15
+   },
+   "n8000": {
+    "train_seconds": [
+     3.38,
+     0.2049
+    ],
+    "seconds": [
+     4.14,
+     0.3715
+    ],
+    "peak_rss_gb": 2.22
+   },
+   "n16000": {
+    "train_seconds": [
+     12.88,
+     0.614
+    ],
+    "seconds": [
+     14.12,
+     0.4025
+    ],
+    "peak_rss_gb": 6.06
+   },
+   "n32000": {
+    "train_seconds": [
+     45.66,
+     2.2689
+    ],
+    "seconds": [
+     46.36,
+     2.2689
+    ],
+    "peak_rss_gb": 21.22
+   }
+  },
+  "note": "F-X, d = 16, class-balanced samples of FW2.4, 2,000 test candidates; RBF = the SVM of QJ1 on the same 16 standardised PCA components as QK-P and LIN, exact kernel, gamma = s x the median gamma of the training sample, C and s = its CV choice at n = 2,000 for the same seed (as every method of FW2.4); n = 2,000 from QI4.3 / QJ1; test_ap [mean, std, runs]; difference = seed-averaged AP of a - b with the block-bootstrap 95 % CI (QJ3)"
  }
 }

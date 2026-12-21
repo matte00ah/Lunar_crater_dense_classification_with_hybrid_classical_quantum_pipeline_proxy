@@ -38,8 +38,9 @@ QK-pool candidates of the variant (``qk/fw2_pool_features.npz``) and the class-b
 samples and equal to them at n = 2,000, checked; ``stratum_sizes(cap=True)``: at 32k the 4-8 km band has fewer
 positives than its 10 % floor, all are taken and the rest spread over the other bands) plus all the labelled candidates
 (``stage1/fw2_samples.npz``; the QH4 file is unchanged).  ``run_scaling``: at every size and seed the VQC, the exact
-QK-P kernel (QI2.3, SVM of QI4.1, no approximation), LIN (16 PCA components) and LIN-full (full vectors, QJ2), each
-with the configuration its CV chose at n = 2,000 for the same seed (refit only); the all-candidates point for the
+QK-P kernel (QI2.3, SVM of QI4.1, no approximation), LIN (16 PCA components), LIN-full (full vectors, QJ2) and, since
+FW2.7, the RBF of QJ1 on the same 16 PCA components (exact kernel, gamma = s x the median gamma), each with the
+configuration its CV chose at n = 2,000 for the same seed (refit only); the all-candidates point for the
 methods of ``variational.scaling_all_methods``.
 Time and peak memory of every run; QK-P runs as long as the job allows (the n where it stops is a result).
 
@@ -65,10 +66,11 @@ pilot        time of one full-batch iteration per L at n = 2,000 and of the shot
 cv           FW2.3 CV + refit at n = 2,000 (``--seeds`` to split the work): GPU job, hours; resumes.
 cobyla       FW2.3 COBYLA refit at n = 2,000: GPU job.
 shot-training  FW2.3 Adam with shot-noise parameter-shift gradients at n = 2,000: GPU job.
-scaling      FW2.4 (``--methods``, ``--sizes``): VQC on GPU; QK-P / LIN / LIN-full on CPU (or the same GPU job); resumes.
+scaling      FW2.4 (``--methods``, ``--sizes``): VQC on GPU; QK-P / LIN / LIN-full / RBF (FW2.7) on CPU (or the same GPU
+             job); resumes.
 barren       FW2.5 gradient variance: GPU job.
 noise        FW2.6: GPU (training) + CPU (Aer density matrix).
-summary      report sections FW2.3, FW2.4, FW2.5-training from the saved runs.  Seconds.
+summary      report sections FW2.3, FW2.4, FW2.5-training (and FW2.7 when the RBF runs exist) from the saved runs.  Seconds.
 
 Usage
 -----
@@ -162,21 +164,23 @@ def qsvc_choice(cfg: dict, name: str, seed: int, d: int | None = None) -> dict:
     return {"c": float(row["c"]), "r": reps, "s": s, "C": float(row["C"])}
 
 
-def linear_choice(cfg: dict, method: str, seed: int) -> float:
-    """C chosen by the CV at n = ``n_cv`` for LIN (QJ1, d) or LIN-full (QJ2) and ``seed``."""
+def classical_choice(cfg: dict, method: str, seed: int) -> dict:
+    """Configuration chosen by the CV at n = ``n_cv`` for ``seed``: {C} of LIN (QJ1, d) or LIN-full (QJ2), {C, s} of
+    the RBF (QJ1, d)."""
     import pandas as pd
 
     from qc_experiments import stage2_paths
 
     v = vcfg(cfg)
-    tag = "qj1" if method == "LIN" else "qj2"
+    tag = "qj2" if method == "LIN-full" else "qj1"
     r = pd.read_csv(stage2_paths(cfg, tag)["runs"])
     m = (r["map"] == method) & (r["variant"] == v["variant"]) & (r["n"] == int(v["n_cv"])) & (r["seed"] == seed)
-    if method == "LIN":
+    if method != "LIN-full":
         m &= r["d"] == int(v["d"])
     if m.sum() != 1:
         raise ValueError(f"no unique {tag} run for {method} s{seed}")
-    return float(r.loc[m, "C"].iloc[0])
+    row = r.loc[m].iloc[0]
+    return {"C": float(row["C"])} if method != "RBF" else {"C": float(row["C"]), "s": float(row["s"])}
 
 
 # ---------------------------------------------------------------------------
@@ -744,7 +748,7 @@ def run_scaling(cfg: dict, methods, device: str, sizes=None, seeds=None) -> None
     te_index = z[f"{vid}_test_index"]
     for m, n in scaling_units(cfg, methods, sizes):
         for seed in seeds_of(cfg, seeds):
-            dim = d if m in ("VQC", "QK-P", "LIN") else int(pool["x"].shape[1])
+            dim = d if m in ("VQC", "QK-P", "LIN", "RBF") else int(pool["x"].shape[1])
             rid = f"{m}_d{dim}_n{n}_s{seed}"
             if rid in done_ids(cfg):
                 continue
@@ -777,14 +781,15 @@ def run_scaling(cfg: dict, methods, device: str, sizes=None, seeds=None) -> None
                     del k_tr, k_te
                     sv, conf = int(fitted_svc(model).n_support_.sum()), {"c": ch["c"], "r": ch["r"], "s": ch["s"], "C": ch["C"]}
                 else:
-                    C = linear_choice(cfg, m, seed)
-                    a_tr, a_te = reduce_inputs(x_tr, d if m == "LIN" else None, x_te, ref_dim=cfg["classical"].get("full_reference_dim"))
+                    conf = classical_choice(cfg, m, seed)
+                    a_tr, a_te = reduce_inputs(x_tr, None if m == "LIN-full" else d, x_te,
+                                               ref_dim=cfg["classical"].get("full_reference_dim"))
                     t1 = time.time()
-                    sc = classical_scores(cfg, m, {"C": C}, a_tr, y_tr, a_te, seed)
-                    sv, conf = sc["support_vectors"], {"C": C}
+                    sc = classical_scores(cfg, m, conf, a_tr, y_tr, a_te, seed)
+                    sv = sc["support_vectors"]
                 lg, pr = sc["margin"], sc["proba"]
                 rss, gpu = peak_memory(device)
-                run = {"step": "FW2.4", "script": "qc_variational.py", "run_id": rid, "role": "scaling", "variant": vid,
+                run = {"step": "FW2.7" if m == "RBF" else "FW2.4", "script": "qc_variational.py", "run_id": rid, "role": "scaling", "variant": vid,
                        "map": m, "d": dim, "n": n_eff, "seed": seed, **conf, "test_ap": average_precision(pr, y_te),
                        "test_f1": f1(sc["pred"], y_te), "train_seconds": round(time.time() - t1, 1),
                        "seconds": round(time.time() - t0, 1), "peak_rss_gb": rss, "peak_gpu_gb": gpu,
@@ -792,7 +797,7 @@ def run_scaling(cfg: dict, methods, device: str, sizes=None, seeds=None) -> None
             scores.update({**test_identity(i_te, te_index), f"{rid}__proba": np.asarray(pr, np.float32),
                            f"{rid}__margin": np.asarray(lg, np.float32)})
             save_runs(cfg, [run], scores, curves)
-            print(f"FW2.4 {rid}: test AP {run['test_ap']:.3f}, {run['seconds']:.0f} s, peak RSS {run['peak_rss_gb']} GB"
+            print(f"{run['step']} {rid}: test AP {run['test_ap']:.3f}, {run['seconds']:.0f} s, peak RSS {run['peak_rss_gb']} GB"
                   + (f", GPU {run['peak_gpu_gb']} GB" if run["peak_gpu_gb"] else ""), flush=True)
 
 
@@ -1055,8 +1060,9 @@ def run_summary(cfg: dict) -> dict:
     if len(sc):
         curve = {}
         base = {"VQC": runs[(runs["role"] == "chosen") & (runs["n"] == n0)], "QK-P": q4[(q4["map"] == "QK-P") & (q4["n"] == n0)],
-                "LIN": j1[(j1["map"] == "LIN") & (j1["n"] == n0)], "LIN-full": j2[j2["n"] == n0]}
-        for m in v["scaling_methods"]:
+                "LIN": j1[(j1["map"] == "LIN") & (j1["n"] == n0)], "LIN-full": j2[j2["n"] == n0],
+                "RBF": j1[(j1["map"] == "RBF") & (j1["n"] == n0)]}
+        for m in [m for m in v["scaling_methods"] if m != "RBF" or (sc["map"] == "RBF").any()]:
             rows = {f"n{n0}": {"test_ap": ms(base[m]["test_ap"]), "seconds": ms(base[m]["seconds"]) if "seconds" in base[m] else None}}
             for n, g in sc[sc["map"] == m].groupby("n"):
                 rows[f"n{n}"] = {"test_ap": ms(g["test_ap"]), "train_seconds": ms(g["train_seconds"]),
@@ -1074,6 +1080,8 @@ def run_summary(cfg: dict) -> dict:
                                            "FW2.3 / QI4.3 / QJ1 / QJ2; the largest n of VQC = all labelled QK-pool candidates "
                                            "(natural ratio); peak RSS = process peak (includes earlier runs of the job); "
                                            "gap to the QG1 probe = qg1_probe_ap - test AP"})
+        if (sc["map"] == "RBF").any():
+            fw27_summary(cfg, runs, z, q4, j1)
     if len(cur):
         flags = {}
         for r in runs[runs["map"] == "VQC"].itertuples():
@@ -1091,6 +1099,58 @@ def run_summary(cfg: dict) -> dict:
                                             "note": "stalled = loss reduced by < 1 % in all the iterations and initial "
                                                     "gradient norm < 1e-3 (barren-plateau signal during training)"})
     return out3
+
+
+def fw27_summary(cfg: dict, runs, z, q4, j1) -> dict:
+    """FW2.7 report: at every n of the curve the test AP of QK-P, RBF and LIN (n = 2,000 from QI4.3 / QJ1, larger n
+    from FW2.4 / FW2.7) and the paired differences QK-P - RBF, QK-P - LIN and RBF - LIN with the seed-averaged AP and
+    the block-bootstrap 95 % CI of QJ3 (``paired_diff``); the RBF configuration (C, s) of every seed."""
+    from qc_experiments import mean_std, qi4_paths, stage2_paths
+
+    v = vcfg(cfg)
+    vid, n0 = v["variant"], int(v["n_cv"])
+    y, blocks = z["test_cls"].astype(int), z["test_block"]
+    zq, zl = np.load(qi4_paths(cfg)["scores"]), np.load(stage2_paths(cfg, "qj1", vid)["scores"])
+    for k in ("test_cls", "test_block"):                      # same test candidates, same order, in the three files
+        if not (np.array_equal(zq[k], z[k]) and np.array_equal(zl[k], z[k])):
+            raise ValueError(f"test candidates differ ({k})")
+    sc = runs[runs["role"] == "scaling"]
+    nb, sd = int(cfg["probes"]["bootstrap"]), int(cfg["seed"])
+    out, configs = {}, {}
+    for n in [n0] + sorted(int(n) for n in sc.loc[sc["map"] == "RBF", "n"].unique()):
+        marg, ap = {}, {}
+        for m in ("QK-P", "RBF", "LIN"):
+            if n == n0:
+                g, zz = (q4[(q4["map"] == m) & (q4["n"] == n)], zq) if m == "QK-P" else (j1[(j1["map"] == m) & (j1["n"] == n)], zl)
+            else:
+                g, zz = sc[(sc["map"] == m) & (sc["n"] == n)], z
+            marg[m] = {int(r.seed): zz[f"{r.run_id}__margin"].astype(np.float64) for r in g.itertuples()}
+            ap[m] = mean_std(g["test_ap"], with_n=True)
+            if m == "RBF":
+                configs[f"n{n}"] = {int(r.seed): {"C": float(r.C), "s": float(r.s)} for r in g.itertuples()}
+        out[f"n{n}"] = {"test_ap": ap, **{f"{a} - {b}": paired_diff(marg[a], marg[b], y, blocks, nb, sd)
+                                         for a, b in (("QK-P", "RBF"), ("QK-P", "LIN"), ("RBF", "LIN"))}}
+    # check: the scaling code (sample, PCA, RBF refit) at n = 2,000 gives the test AP of the QJ1 run of the same seed
+    from qc_experiments import classical_scores, reduce_inputs
+
+    seed = seeds_of(cfg)[0]
+    x_tr, i_tr, x_te, i_te = load_sample(cfg, n0, seed, np.load(features_path(cfg)), np.load(fw2_paths(cfg)["pool"]))
+    a_tr, a_te = reduce_inputs(x_tr, int(v["d"]), x_te)
+    pr = classical_scores(cfg, "RBF", classical_choice(cfg, "RBF", seed), a_tr, i_tr["cls"].astype(int), a_te, seed)["proba"]
+    ref = float(j1[(j1["map"] == "RBF") & (j1["n"] == n0) & (j1["seed"] == seed)]["test_ap"].iloc[0])
+    check = {"seed": seed, "test_ap_refit": round(average_precision(pr, i_te["cls"].astype(int)), 5), "test_ap_qj1": ref}
+    check["abs_diff_below_1e-4"] = bool(abs(check["test_ap_refit"] - ref) < 1e-4)
+    rbf = sc[sc["map"] == "RBF"]
+    res = {"curve": out, "rbf_configuration": configs, "check_n2000_refit_vs_qj1": check,
+           "rbf_cost": {f"n{n}": {"train_seconds": mean_std(g["train_seconds"]), "seconds": mean_std(g["seconds"]),
+                                  "peak_rss_gb": float(g["peak_rss_gb"].max())} for n, g in rbf.groupby("n")},
+           "note": "F-X, d = 16, class-balanced samples of FW2.4, 2,000 test candidates; RBF = the SVM of QJ1 on the same 16 "
+                   "standardised PCA components as QK-P and LIN, exact kernel, gamma = s x the median gamma of the training "
+                   "sample, C and s = its CV choice at n = 2,000 for the same seed (as every method of FW2.4); n = 2,000 "
+                   "from QI4.3 / QJ1; test_ap [mean, std, runs]; difference = seed-averaged AP of a - b with the "
+                   "block-bootstrap 95 % CI (QJ3)"}
+    save_report(cfg, "FW2.7", res)
+    return res
 
 
 # ---------------------------------------------------------------------------
