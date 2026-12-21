@@ -118,6 +118,7 @@ BLOCKS: dict[str, list[Step]] = {
         S("QI4.3", "qc_experiments.py", ("grid",), True, "main grid on F-X"),
         S("QI4.3", "qc_experiments.py", ("curve",), True, "learning curve"),
         S("QI4.5", "qc_experiments.py", ("wide",), True, "wider c and s grids at d = 16, every n"),
+        S("QI8.1", "qc_experiments.py", ("qi8",), True, "projected kernel on other encodings (QK-PA, QK-PH), d = 16, every n"),
         S("QI4.4", "qc_experiments.py", ("metrics",), note="test metrics and end-to-end comparison"),
         S("QI5.1", "qc_diagnostics.py", ("concentration",), True, "kernel concentration"),
         S("QI5.1", "qc_figures.py", ("concentration", "--pdf"), note="Fig. 3a kernel concentration"),

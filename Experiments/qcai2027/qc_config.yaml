@@ -165,6 +165,10 @@ quantum:               # phase QI, stage 2 on the QK samples (QH4) and the test 
                               # training expectation vectors (QK-Z state, product pair), s chosen in the CV of QI4.2
   shots: [256, 1024, 4096]    # QI3.3 shot grid (N measurements per kernel value; exact = infinity); also used by the QI3.2 check
   verify_pairs: 20            # QI3.2: random training-test pairs checked against the compute-uncompute circuit
+  heisenberg:                 # QI8.1 QK-PH, Hamiltonian-evolution encoding of Huang et al. 2021 (App. L.1, Eq. 117): d
+    steps: 20                 # features on d + 1 qubits, open XX + YY + ZZ chain weighted by theta_j = c x_j, T Trotter
+    time_per_feature: 0.3333333333333333   # steps, evolution time t = d / 3 (c = 1 = the embedding of the paper)
+    init_seed: 2027           # the fixed Haar-random single-qubit initial states
 
 diagnostics:           # QI5, kernel diagnostics (qc_diagnostics.py)
   shots_reference: 4096       # N per circuit of QI5.1 (shot-noise reference: spread of the kernel values vs the noise of one estimate), QJ4 hardware_counts and QK3 (raised from 1,024 on 2026-12-02, as QK1)
@@ -210,6 +214,9 @@ stage2:                # QI4, stage-2 classifier on the precomputed kernels (qc_
     d: 16                     # c and s grids widened downwards (quantum.bandwidths / projected_gamma_scales + lower values);
     bandwidths: [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 1.0]                               # r and C as QI4.2
     projected_gamma_scales: [0.03125, 0.0625, 0.125, 0.25, 0.5, 1, 2, 4, 8]          # RBF: QJ1 RBF-wide (s down to 1/64)
+  qi8:                        # QI8.1 (2026-12-21): projected kernel on other encodings, unit of QI4.3 with the grids of
+    d: 16                     # stage2.wide, every n and seed; QK-PA = QK-A states (closed form), QK-PH = quantum.heisenberg
+    maps: [QK-PA, QK-PH]
   representations:            # QI6.1: the main maps at their best d of QI4.3, CV per representation (each with its
     variants: [M-W, M-D, F-E, F-C, F-CM]   # own stage 1, QK samples and test candidates); F-X = the QI4.3 runs
   default_threshold: 0.5      # QI4.4: predicted positive = Platt probability >= this (same rule for every QJ method)

@@ -117,6 +117,13 @@ wide         QI4.5: the CV and refit of QI4.3 at ``stage2.wide.d`` (every n and 
 
 wide-summary rewrites the report section QI4.5 from the saved runs (with the QI4.3 and QJ1 runs).  Seconds.
 
+qi8          QI8.1: the unit of QI4.5 (wide c and s grids) at ``stage2.qi8.d`` for the projected kernel on other
+             encodings (``stage2.qi8.maps``: QK-PA on the QK-A states, QK-PH on the Hamiltonian evolution of Huang et
+             al. 2021, ``quantum.heisenberg``) -> ``results/qi8_runs.csv``, ``qi8_cv.csv``,
+             ``<output>/stage2/qi8_test_scores.npz``, report section QI8.1.  GPU job; resumes.
+
+qi8-summary  rewrites the report section QI8.1 (against QK-P of QI4.5 and the RBF of QJ1).  Seconds-minutes.
+
 representations   QI6.1 runs + report section QI6.1.  GPU job, ~45 min; resumes after an interruption.
 
 representations-summary   rewrites the report section QI6.1 from the saved runs.  Seconds.
@@ -304,12 +311,23 @@ def zz_kernel_and_expectations(th_tr: np.ndarray, th_va: np.ndarray, reps: int, 
     return (k_tr, np.concatenate(k_va)), (e_tr, np.concatenate(e_va))
 
 
-def grid_kernels(a_tr: np.ndarray, a_va: np.ndarray, c: float, maps, reps, scales, device: str = "cuda"):
+def grid_kernels(a_tr: np.ndarray, a_va: np.ndarray, c: float, maps, reps, scales, device: str = "cuda",
+                 heis: dict | None = None):
     """Exact (K_tr, K_va) of every map of ``maps`` at bandwidth ``c``: yields (map, r, s, K_tr, K_va), r = None for
-    QK-A, s = None except for QK-P (gamma = s x the median gamma of the training expectations)."""
+    QK-A and the projected kernels of QI8.1, s = None except for the projected kernels (gamma = s x the median gamma
+    of the training expectations): QK-P on the QK-Z states, QK-PA on the QK-A states (closed form), QK-PH on the
+    Hamiltonian-evolution states of Huang et al. (``heis`` = ``quantum.heisenberg``)."""
+    from qc_kernels import heisenberg_features, qk_a_expectations
+
     th_tr, th_va = feature_angles(a_tr, c), feature_angles(a_va, c)
     if "QK-A" in maps:
         yield "QK-A", None, None, kernel_qk_a(th_tr, th_tr), kernel_qk_a(th_va, th_tr)
+    for name, fn in (("QK-PA", qk_a_expectations), ("QK-PH", lambda th: heisenberg_features(th, heis, device))):
+        if name in maps:
+            e_tr, e_va = fn(th_tr), fn(th_va)
+            g0 = median_gamma(e_tr)
+            for s in scales:
+                yield name, None, s, *projected_kernels(e_tr, e_va, s * g0)
     if "QK-Z" not in maps and "QK-P" not in maps:
         return
     for r in reps:
@@ -339,7 +357,7 @@ def cv_search(x: np.ndarray, y: np.ndarray, blocks: np.ndarray, d: int, cfg: dic
     for f, (tr, va) in enumerate(folds):
         a_tr, a_va = reduce_features(x[tr], d, x[va])
         for c in cs:
-            for m, r, s, k_tr, k_va in grid_kernels(a_tr, a_va, c, maps, reps, scales, device):
+            for m, r, s, k_tr, k_va in grid_kernels(a_tr, a_va, c, maps, reps, scales, device, q.get("heisenberg")):
                 for C in Cs:
                     svc = SVC(kernel="precomputed", C=C, class_weight="balanced").fit(k_tr, y[tr])
                     rows.append({"map": m, "r": r, "s": s, "c": c, "C": C, "fold": f,
@@ -498,7 +516,7 @@ def save_unit(cfg: dict, unit: str, cv_rows: list[dict], runs: list[dict], score
 
 
 def refit_and_score(a_tr: np.ndarray, y_tr: np.ndarray, a_te: np.ndarray, y_te: np.ndarray, picks: list[dict],
-                    device: str) -> list[tuple[dict, dict, dict]]:
+                    device: str, heis: dict | None = None) -> list[tuple[dict, dict, dict]]:
     """Every configuration of ``picks`` ({map, c, r, s, C, ...}) refitted on the whole training sample (``fit_svc``)
     and scored on the test candidates: [(pick, {proba, margin}, {test_ap, test_f1, support_vectors})].  The kernels
     of the picks with the same c come from one ``grid_kernels`` call (QK-Z states simulated once for QK-Z and QK-P)."""
@@ -509,9 +527,9 @@ def refit_and_score(a_tr: np.ndarray, y_tr: np.ndarray, a_te: np.ndarray, y_te: 
         reps = sorted({p["r"] for p in group if p["r"] is not None and not np.isnan(p["r"])}) or [1]
         reps = [int(r) for r in reps]
         scales = sorted({p["s"] for p in group if p["s"] is not None and not np.isnan(p["s"])}) or [1.0]
-        for m, r, s, k_tr, k_te in grid_kernels(a_tr, a_te, c, maps, reps, scales, device):
+        for m, r, s, k_tr, k_te in grid_kernels(a_tr, a_te, c, maps, reps, scales, device, heis):
             for p in group:
-                same = p["map"] == m and (m == "QK-A" or int(p["r"]) == r) and (m != "QK-P" or float(p["s"]) == s)
+                same = p["map"] == m and (r is None or int(p["r"]) == r) and (s is None or float(p["s"]) == s)
                 if not same:
                     continue
                 model = fit_svc(k_tr, y_tr, float(p["C"]))
@@ -549,7 +567,7 @@ def run_unit(cfg: dict, x_tr, i_tr, x_te, i_te, d: int, n: int, seed: int, maps,
     scores = {f"test_{k}": np.asarray(v) for k, v in i_te.items()}          # identity of the test candidates
     if te_index is not None:
         scores["test_index"] = np.asarray(te_index)
-    for p, sc, met in refit_and_score(a_tr, y_tr, a_te, y_te, picks, device):
+    for p, sc, met in refit_and_score(a_tr, y_tr, a_te, y_te, picks, device, cfg["quantum"].get("heisenberg")):
         runs.append({"step": step, "script": "qc_experiments.py", "run_id": p["run_id"], "role": p["role"], "variant": vid,
                      "map": p["map"], "d": d, "n": n, "seed": seed, "c": p["c"], "r": p["r"], "s": p["s"], "C": p["C"],
                      "cv_ap": p["cv_ap"], "cv_ap_std": p["cv_ap_std"], "cv_f1": p["cv_f1"], **met,
@@ -762,6 +780,117 @@ def qi45_summary(cfg: dict) -> dict:
                     "RBF-wide (s >= 1/64) on the same units, no new run; every run in results/qi45_runs.csv, CV tables in "
                     "results/qi45_cv.csv, test scores in <output>/stage2/qi45_test_scores.npz")}
     save_report(cfg, "QI4.5", out)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# QI8.1 - Projected kernel on other encodings
+# ---------------------------------------------------------------------------
+
+
+def qi8_paths(cfg: dict) -> dict:
+    """Files of QI8.1: ``qi8_runs.csv``, ``qi8_cv.csv``, ``stage2/qi8_test_scores.npz``."""
+    return stage2_paths(cfg, "qi8")
+
+
+def run_qi8(cfg: dict, device: str = "cuda") -> None:
+    """QI8.1: every size of ``qk_samples.sizes`` and seed at d = ``stage2.qi8.d``, the maps of ``stage2.qi8.maps``,
+    the unit of QI4.3 (``run_unit``) with the grids of QI4.5 (``wide_cfg``); done runs skipped (resume)."""
+    q8, main, seeds = cfg["stage2"]["qi8"], cfg["stage2"]["main"], [int(s) for s in cfg["qk_samples"]["seeds"]]
+    vid, d, maps = main["variant"], int(q8["d"]), list(q8["maps"])
+    cw, paths = wide_cfg(cfg), qi8_paths(cfg)
+    print(f"QI8.1 d {d}, maps {maps}: c {cw['quantum']['bandwidths']}, s {cw['quantum']['projected_gamma_scales']}, "
+          f"heisenberg {cfg['quantum']['heisenberg']}", flush=True)
+    z = np.load(features_path(cfg))
+    done = done_runs(cfg, paths)
+    for n in [int(v) for v in cfg["qk_samples"]["sizes"]]:
+        for seed in seeds:
+            todo = [m for m in maps if run_id(m, d, n, seed) not in done]
+            if not todo:
+                continue
+            x_tr, i_tr, x_te, i_te = load_qk(cfg, vid, n, seed, z)
+            run_unit(cw, x_tr, i_tr, x_te, i_te, d, n, seed, todo, False, device, z[f"{vid}_test_index"],
+                     step="QI8.1", paths=paths)
+    print(json.dumps({k: v["test_ap"] for k, v in qi8_summary(cfg, device)["per_n"].items()}, indent=1))
+
+
+def qi8_summary(cfg: dict, device: str = "cuda") -> dict:
+    """QI8.1 report from ``qi8_runs.csv``: per map and n the test / CV AP and the chosen c, s, C (with the choices on an
+    edge of the grids); per n the paired differences (seed-averaged AP, block-bootstrap 95 % CI of QJ3) of every new
+    map against QK-P of QI4.5 (same grids) and the RBF of QJ1, and QK-PH - QK-PA; the circuit cost per sample.
+    Checks: QK-PH PyTorch against the Qiskit statevector on real angles (c = 1, the embedding of the paper), the same
+    test candidates in the three score files, one run per map, n and seed."""
+    import pandas as pd
+
+    from qc_kernels import heisenberg_check
+    from qc_variational import paired_diff
+
+    q8, main, heis = cfg["stage2"]["qi8"], cfg["stage2"]["main"], cfg["quantum"]["heisenberg"]
+    d, vid, maps = int(q8["d"]), main["variant"], list(q8["maps"])
+    w = cfg["stage2"]["wide"]
+    cs, ss, Cs = [float(v) for v in w["bandwidths"]], [float(v) for v in w["projected_gamma_scales"]], [float(v) for v in cfg["stage2"]["svm_C"]]
+    runs = pd.read_csv(qi8_paths(cfg)["runs"])
+    p45 = pd.read_csv(qi45_paths(cfg)["runs"])
+    p45 = p45[(p45["map"] == "QK-P") & (p45["d"] == d)]
+    j1 = pd.read_csv(stage2_paths(cfg, "qj1")["runs"])
+    j1 = j1[(j1["map"] == "RBF") & (j1["d"] == d) & (j1["variant"] == vid) & (j1["role"] == "chosen")]
+    z8, z45, zj = np.load(qi8_paths(cfg)["scores"]), np.load(qi45_paths(cfg)["scores"]), np.load(stage2_paths(cfg, "qj1", vid)["scores"])
+    same_test = all(np.array_equal(z8[k], zz[k]) for k in ("test_cls", "test_block") for zz in (z45, zj))
+    if not same_test:
+        raise ValueError("QI8.1: test candidates differ between the score files")
+    y, blocks = z8["test_cls"].astype(int), z8["test_block"]
+    nb, sd = int(cfg["probes"]["bootstrap"]), int(cfg["seed"])
+    marg = lambda frame, zz: {int(r.seed): zz[f"{r.run_id}__margin"].astype(np.float64) for r in frame.itertuples()}
+    by_map = {}
+    for m, g in runs.groupby("map"):
+        by_map[m] = {"chosen_c": {f"{k:g}": int(v) for k, v in g["c"].value_counts().sort_index().items()},
+                     "chosen_s": {f"{k:g}": int(v) for k, v in g["s"].value_counts().sort_index().items()},
+                     "chosen_C": {f"{k:g}": int(v) for k, v in g["C"].value_counts().sort_index().items()},
+                     "c_lower_edge": int((g["c"] == min(cs)).sum()), "c_upper_edge": int((g["c"] == max(cs)).sum()),
+                     "s_lower_edge": int((g["s"] == min(ss)).sum()), "s_upper_edge": int((g["s"] == max(ss)).sum()),
+                     "C_on_edge": int(g["C"].isin([min(Cs), max(Cs)]).sum()), "runs": int(len(g))}
+    per_n = {}
+    for n, g in runs.groupby("n"):
+        ref = {"QK-P (QI4.5)": p45[p45["n"] == n], "RBF (QJ1)": j1[j1["n"] == n]}
+        u = {"test_ap": {**{m: mean_std(h["test_ap"], with_n=True) for m, h in g.groupby("map")},
+                         **{k: mean_std(h["test_ap"], with_n=True) for k, h in ref.items()}},
+             "cv_ap": {m: mean_std(h["cv_ap"], with_n=True) for m, h in g.groupby("map")}}
+        mm = {m: marg(h, z8) for m, h in g.groupby("map")}
+        rm = {"QK-P (QI4.5)": marg(ref["QK-P (QI4.5)"], z45), "RBF (QJ1)": marg(ref["RBF (QJ1)"], zj)}
+        for m in mm:
+            for k in rm:
+                u[f"{m} - {k}"] = paired_diff(mm[m], rm[k], y, blocks, nb, sd)
+        if {"QK-PH", "QK-PA"} <= set(mm):
+            u["QK-PH - QK-PA"] = paired_diff(mm["QK-PH"], mm["QK-PA"], y, blocks, nb, sd)
+        per_n[f"n{n}"] = u
+    # best fold-mean CV AP at every c (max over r, s, C), mean over the seeds: the new maps and QK-P of QI4.5
+    cv8, cv45 = pd.read_csv(qi8_paths(cfg)["cv"]), pd.read_csv(qi45_paths(cfg)["cv"])
+    cva = pd.concat([cv8, cv45[(cv45["map"] == "QK-P") & (cv45["d"] == d)]])
+    best = cva.groupby(["map", "n", "seed", "c"])["cv_ap"].max().reset_index().groupby(["map", "n", "c"])["cv_ap"].mean()
+    cv_per_c = {m: {f"n{n}": {f"c{c:g}": round(float(v), 4) for (_, _, c), v in g2.items()} for n, g2 in g.groupby(level=1)}
+                for m, g in best.groupby(level=0)}
+    x_tr, _, _, _ = load_qk(cfg, vid, int(main["n"]), int(cfg["qk_samples"]["seeds"][0]))
+    a_tr = reduce_features(x_tr, d)[0]
+    steps = int(heis["steps"])
+    checks = {"qk_ph_torch_vs_qiskit_max_abs_diff_c1_3_samples": float(f"{heisenberg_check(a_tr[:3], heis, device):.1e}"),
+              "same_test_candidates": bool(same_test), "runs": int(len(runs)), "unique_run_ids": int(runs["run_id"].nunique())}
+    checks["qk_ph_torch_vs_qiskit_below_1e-10"] = checks["qk_ph_torch_vs_qiskit_max_abs_diff_c1_3_samples"] < 1e-10
+    out = {"variant": vid, "d": d, "maps": maps, "grid": {"c": cs, "s": ss, "C": Cs}, "heisenberg": heis,
+           "qubits": {"QK-PA": d, "QK-PH": d + 1, "QK-P": d},
+           "circuit_per_sample": {"QK-PH": {"heisenberg_bond_gates": d * steps, "rxx_ryy_rzz": 3 * d * steps,
+                                            "note": "each bond gate exp(-i phi (XX+YY+ZZ)) = 3 CNOT in the standard decomposition"},
+                                  "QK-P_r1": {"rzz": d - 1}, "QK-PA": {"ry": d, "note": "no entangling gate (classical)"}},
+           "by_map": by_map, "per_n": per_n, "best_cv_ap_per_c": cv_per_c, "checks": checks,
+           "note": ("F-X, d = 16, the unit of QI4.3 (same samples, spatial folds, per-fold PCA, criterion, ties, refit) with "
+                    "the c / s grids of QI4.5; QK-PA = projected kernel on R_Y(c x_i)|0> (expectations sin, 0, cos: "
+                    "classical); QK-PH = projected kernel on the Trotterised Heisenberg evolution of Huang et al. 2021 "
+                    "(d + 1 qubits, open chain, fixed Haar-random product initial state, T steps, t = d/3, coupling c x_j); "
+                    "gamma = s x the median gamma of the training expectations; [mean, std, runs]; differences = "
+                    "seed-averaged test AP, block-bootstrap 95 % CI (QJ3); best_cv_ap_per_c = max over s, r, C of the fold-mean AP "
+                    "at each c, mean over the seeds (balanced folds: random 0.5; c = 1 = the QK-PH embedding of the paper); "
+                    "runs in results/qi8_runs.csv, CV in "
+                    "results/qi8_cv.csv, scores in <output>/stage2/qi8_test_scores.npz")}
+    save_report(cfg, "QI8.1", out)
     return out
 
 
@@ -1750,6 +1879,19 @@ def selftest() -> None:
         assert list(r6["run_id"]) == ["V2_QK-A_d3_n120_s1"] and (r6["step"] == "QI6.1").all() and (r6["variant"] == "V2").all()
         assert len(pd.read_csv(qi4_paths(cfg_u)["runs"])) == len(runs_)               # QI4.3 files untouched
         assert "V2_QK-A_d3_n120_s1__proba" in np.load(p6["scores"]) and p6["scores"].name == "qi6_V2_test_scores.npz"
+        from qc_kernels import qk_a_expectations
+
+        cfg_h = {**cfg_u, "quantum": {**cfg_u["quantum"], "projected_gamma_scales": [0.5, 1.0],         # QI8.1 maps
+                                      "heisenberg": {"steps": 2, "time_per_feature": 1 / 3, "init_seed": 3}}}
+        p8 = stage2_paths(cfg_h, "qi8")
+        run_unit(cfg_h, xr, {"cls": yb, "block": blocks}, xt_, it_, 3, 120, 1, ["QK-PA", "QK-PH"], False, "cpu",
+                 np.arange(30), step="QI8.1", paths=p8)
+        r8 = pd.read_csv(p8["runs"])
+        assert sorted(r8["map"]) == ["QK-PA", "QK-PH"] and r8["r"].isna().all() and r8["s"].isin([0.5, 1.0]).all()
+        assert len(pd.read_csv(p8["cv"])) == 2 * 2 * 2                               # maps x c x s (one C)
+        k_a = next(grid_kernels(xr[:20, :3], xr[20:30, :3], 0.2, ("QK-PA",), [1], [1.0], "cpu"))
+        e_a = qk_a_expectations(feature_angles(xr[:20, :3], 0.2))
+        assert k_a[0] == "QK-PA" and np.allclose(k_a[3], kernel_projected(e_a, e_a, median_gamma(e_a)))
         best = select_best(cv_table(cv_search(xr, yb, blocks, 3, cfg_t, seed=1, device="cpu")[0]), "QK-Z")
         assert ch["map"] != "QK-Z" or abs(best["cv_ap"] - ch["cv_ap"]) < 1e-4
     classical_selftest()
@@ -1851,7 +1993,7 @@ def metrics_selftest() -> None:
 
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", nargs="?", choices=["svm-check", "cv-check", "grid", "curve", "summary", "wide", "wide-summary",
+    ap.add_argument("command", nargs="?", choices=["svm-check", "cv-check", "grid", "curve", "summary", "wide", "wide-summary", "qi8", "qi8-summary",
                                                            "metrics", "representations",
                                                            "representations-summary", "baselines", "baselines-summary",
                                                            "references", "references-summary", "statistics", "costs"])
@@ -1880,6 +2022,11 @@ def main(argv: list[str] | None = None) -> int:
         print(json.dumps(qi4_summary(cfg).get("best_d"), indent=1))
     elif args.command == "wide":
         run_wide(cfg, args.device)
+    elif args.command == "qi8":
+        run_qi8(cfg, args.device)
+    elif args.command == "qi8-summary":
+        r = qi8_summary(cfg, args.device)
+        print(json.dumps({"per_n": r["per_n"], "checks": r["checks"]}, indent=1))
     elif args.command == "wide-summary":
         r = qi45_summary(cfg)
         print(json.dumps({"by_map": r["by_map"], "rbf": r["rbf_vs_rbf_wide_qj1"], "checks": r["checks"]}, indent=1))

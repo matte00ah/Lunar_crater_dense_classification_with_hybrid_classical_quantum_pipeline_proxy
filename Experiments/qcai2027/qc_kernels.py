@@ -759,6 +759,106 @@ def projected_features(th: np.ndarray, reps: int, device: str = "cuda", chunk: i
     return np.concatenate([expectations_torch(a).cpu().numpy() for a in state_chunks("QK-Z", th, reps, device, chunk, dtype, engine)])
 
 
+# ---------------------------------------------------------------------------
+# QI8.1 - Other encodings of the projected kernel
+# ---------------------------------------------------------------------------
+
+
+def qk_a_expectations(th: np.ndarray) -> np.ndarray:
+    """QI8.1 QK-PA: <X>, <Y>, <Z> of the QK-A states R_Y(theta_i)|0> in closed form, (n, 3d) qubit-major:
+    (sin theta_i, 0, cos theta_i) (checked against the statevectors in the selftest).  A classical feature map."""
+    th = np.asarray(th, dtype=np.float64)
+    return np.stack([np.sin(th), np.zeros_like(th), np.cos(th)], 2).reshape(len(th), -1)
+
+
+def heisenberg_initial(q: int, seed: int) -> np.ndarray:
+    """QI8.1 QK-PH: the fixed initial product state of q qubits, each qubit an independent Haar-random single-qubit
+    state (normalised complex Gaussian 2-vector, Huang et al. 2021, App. L.1), sampled once from ``seed``: (q, 2)
+    complex128, row k = qubit k."""
+    rng = np.random.default_rng(seed)
+    v = rng.normal(size=(q, 2)) + 1j * rng.normal(size=(q, 2))
+    return v / np.linalg.norm(v, axis=1, keepdims=True)
+
+
+def heisenberg_step_angles(th: np.ndarray, d: int, steps: int, time_per_feature: float) -> np.ndarray:
+    """Angle of every bond in one Trotter step: (t / T) theta_j with t = ``time_per_feature`` x d (t = n/3 of Huang et
+    al. for 1/3) and T = ``steps``; theta = c x (``feature_angles``), so c = 1 is the embedding of the paper."""
+    return np.asarray(th, dtype=np.float64) * (time_per_feature * d / steps)
+
+
+def heisenberg_states(phi, init: np.ndarray, steps: int, dtype=None):
+    """QI8.1 QK-PH states (B, 2^(d+1)) for the per-step bond angles ``phi`` (B, d) (torch tensor, its device is
+    used): from the product state ``init`` (``heisenberg_initial``, d + 1 qubits), ``steps`` times the bonds j = 0 ..
+    d - 1 in ascending order, each exp(-i phi_j (X_j X_{j+1} + Y_j Y_{j+1} + Z_j Z_{j+1})) = e^{i phi_j}
+    (cos 2 phi_j - i sin 2 phi_j SWAP_{j,j+1}) (XX + YY + ZZ = 2 SWAP - 1): Eq. (117) of Huang et al. 2021, open
+    chain.  Qubit k = bit k of the index (Qiskit order); equal to the Qiskit circuit ``heisenberg_qiskit`` (selftest)."""
+    import torch
+
+    dtype = dtype or torch.complex128
+    b, d = phi.shape
+    q = d + 1
+    psi0 = np.ones(1, dtype=np.complex128)
+    for k in range(q):                                                  # kron(v_{q-1}, ..., v_0): qubit 0 = bit 0
+        psi0 = np.kron(init[k], psi0)
+    psi = torch.as_tensor(psi0, device=phi.device).to(dtype).repeat(b, 1)
+    ph = phi.to(torch.float64)
+    pre = torch.polar(torch.ones_like(ph), ph).to(dtype)               # e^{i phi}
+    cos, sin = (pre * torch.cos(2 * ph)).to(dtype), (pre * (-1j) * torch.sin(2 * ph)).to(dtype)
+    for _ in range(steps):
+        for j in range(d):
+            y = psi.view(b, 2 ** (q - j - 2), 2, 2, 2 ** j)             # axis 2 = bit j + 1, axis 3 = bit j
+            sw = y.transpose(2, 3).reshape(b, -1)
+            psi = cos[:, j:j + 1] * psi + sin[:, j:j + 1] * sw
+    return psi
+
+
+def heisenberg_qiskit(phi_row: np.ndarray, init: np.ndarray, steps: int):
+    """Qiskit reference circuit of one QK-PH state: per-qubit initial states (``initialize``), then ``steps`` times
+    R_XX(2 phi_j) R_YY(2 phi_j) R_ZZ(2 phi_j) on the bonds (j, j + 1) in ascending order (the three commute, their
+    product is exp(-i phi_j (XX + YY + ZZ)))."""
+    from qiskit import QuantumCircuit
+
+    d = len(phi_row)
+    qc = QuantumCircuit(d + 1)
+    for k in range(d + 1):
+        qc.initialize(init[k], k)
+    for _ in range(steps):
+        for j in range(d):
+            a = 2 * float(phi_row[j])
+            qc.rxx(a, j, j + 1)
+            qc.ryy(a, j, j + 1)
+            qc.rzz(a, j, j + 1)
+    return qc
+
+
+def heisenberg_features(th: np.ndarray, heis: dict, device: str = "cuda", chunk: int = 128) -> np.ndarray:
+    """QI8.1 QK-PH expectations (n, 3(d+1)) of the angles ``th`` (n, d) (``feature_angles``), PyTorch simulator in
+    complex128, ``chunk`` rows at a time; ``heis`` = ``quantum.heisenberg`` (steps, time_per_feature, init_seed)."""
+    import torch
+
+    d = th.shape[1]
+    steps = int(heis["steps"])
+    init = heisenberg_initial(d + 1, int(heis["init_seed"]))
+    phi = heisenberg_step_angles(th, d, steps, float(heis["time_per_feature"]))
+    out = []
+    for s in range(0, len(phi), chunk):
+        p = torch.as_tensor(phi[s:s + chunk], device=device)
+        out.append(expectations_torch(heisenberg_states(p, init, steps)).cpu().numpy())
+    return np.concatenate(out) if out else np.empty((0, 3 * (d + 1)))
+
+
+def heisenberg_check(th: np.ndarray, heis: dict, device: str = "cuda") -> float:
+    """Largest |<P> PyTorch - <P> Qiskit Statevector| over the rows of ``th`` (QK-PH, every qubit and Pauli)."""
+    from qiskit.quantum_info import Statevector
+
+    d, steps = th.shape[1], int(heis["steps"])
+    init = heisenberg_initial(d + 1, int(heis["init_seed"]))
+    phi = heisenberg_step_angles(th, d, steps, float(heis["time_per_feature"]))
+    fast = heisenberg_features(th, heis, device)
+    ref = local_expectations(np.stack([Statevector(heisenberg_qiskit(p, init, steps)).data for p in phi]))
+    return float(np.abs(fast - ref).max())
+
+
 def phase_free_overlap(a: np.ndarray, b: np.ndarray) -> float:
     """|<a|b>| of two normalised states: 1 when they are equal up to a global phase."""
     return float(abs(np.vdot(a, b)))
@@ -1176,6 +1276,23 @@ def selftest() -> None:
     assert np.allclose(kp, (v * np.clip(w, 0, None)) @ v.T)
     es = shot_expectations(e, 200000, rng2)
     assert np.abs(es - e).max() < 0.02 and np.abs(es).max() <= 1
+    # QI8.1: QK-PA closed form = the QK-A statevectors; QK-PH PyTorch = Qiskit (exact states, global phase included)
+    assert np.allclose(qk_a_expectations(th), local_expectations(statevectors(feature_map("QK-A", 5), th)), atol=1e-12)
+    heis = {"steps": 3, "time_per_feature": 1 / 3, "init_seed": 7}
+    th3 = rng.normal(size=(3, 4))
+    init = heisenberg_initial(5, 7)
+    phi = heisenberg_step_angles(th3, 4, 3, 1 / 3)
+    fast = heisenberg_states(torch.as_tensor(phi), init, 3).numpy()
+    from qiskit.quantum_info import Statevector as _SV
+
+    slow = np.stack([_SV(heisenberg_qiskit(p, init, 3)).data for p in phi])
+    assert np.allclose(fast, slow, atol=1e-12)
+    assert heisenberg_check(th3, heis, "cpu") < 1e-12
+    from scipy.linalg import expm                                        # one bond against the matrix exponential
+    X, Y, Z = np.array([[0, 1], [1, 0]]), np.array([[0, -1j], [1j, 0]]), np.diag([1.0, -1.0])
+    h = sum(np.kron(P, P) for P in (X, Y, Z))
+    one = heisenberg_states(torch.tensor([[0.37]], dtype=torch.float64), np.array([[1, 0], [0, 1]], dtype=complex), 1).numpy()[0]
+    assert np.allclose(one, expm(-1j * 0.37 * h) @ np.kron([0, 1], [1, 0]), atol=1e-12)
     print("qc_kernels selftest: OK")
 
 
